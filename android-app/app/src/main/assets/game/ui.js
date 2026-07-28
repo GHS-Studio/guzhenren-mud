@@ -11,6 +11,36 @@ const UI = {
   init() {
     if (loadGame()) document.getElementById('continue-btn').disabled = false;
     this.showTitle();
+    this.checkDisclaimer();
+  },
+  checkDisclaimer() {
+    const agreed = localStorage.getItem('gz_disclaimer_agreed');
+    if (!agreed) {
+      this.showDisclaimer();
+    }
+    const cb = document.getElementById('disclaimer-agree');
+    if (cb) {
+      cb.addEventListener('change', (e) => {
+        document.getElementById('disclaimer-confirm-btn').disabled = !e.target.checked;
+      });
+    }
+  },
+  showDisclaimer() {
+    document.getElementById('disclaimer-overlay').classList.remove('hidden');
+  },
+  hideDisclaimer() {
+    document.getElementById('disclaimer-overlay').classList.add('hidden');
+  },
+  disclaimerConfirm() {
+    const cb = document.getElementById('disclaimer-agree');
+    if (!cb.checked) return;
+    localStorage.setItem('gz_disclaimer_agreed', '1');
+    this.hideDisclaimer();
+  },
+  disclaimerDecline() {
+    if (confirm('拒绝声明将无法继续游戏。\n确定要退出吗？')) {
+      document.body.innerHTML = '<div style="color:#888;text-align:center;padding:80px 20px;font-size:14px;">您已拒绝免责声明，游戏无法继续。<br>请刷新页面重新开始。</div>';
+    }
   },
   showTitle() {
     this.showScreen('title-screen');
@@ -42,15 +72,39 @@ const UI = {
     this.gotoStory(this.player.storyNode || 'start');
   },
   showAbout() {
-    this.openPanelText('关于',
-      '《蛊真人·修仙模拟器》\n\n' +
-      '基于小说《蛊真人》世界观的文字MUD修仙模拟器。\n\n' +
-      '· 九转修为体系（1-9转）\n' +
-      '· 空窍/蛊虫/装备/融合/杀招系统\n' +
-      '· 副本·福地探险\n' +
-      '· 多分支剧情与多种结局\n' +
-      '· 从古月山寨开启你的蛊道之路\n\n' +
-      '提示：游戏会自动存档于本地。');
+    const version = 'v1.3.3';
+    const html = `
+        <div style="text-align:center; padding:20px 0 10px;">
+          <div style="font-size:28px; font-weight:900; color:var(--gold); letter-spacing:8px; margin-bottom:4px;">蛊真人</div>
+          <div style="font-size:14px; color:var(--moon); letter-spacing:4px;">修仙模拟器</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:8px;">版本 ${version}</div>
+        </div>
+        <div style="padding:10px 0; border-top:1px solid var(--border); border-bottom:1px solid var(--border);">
+          <div style="font-size:13px; color:var(--muted); line-height:1.9;">
+            基于小说《蛊真人》世界观的文字MUD修仙模拟器。<br><br>
+            · 九转修为体系（1-9转）<br>
+            · 空窍/蛊虫/装备/融合/杀招系统<br>
+            · 副本·福地探险<br>
+            · 多分支剧情与多种结局<br>
+            · 随机事件奇遇系统<br>
+            · 从古月山寨开启你的蛊道之路
+          </div>
+        </div>
+        <div style="margin-top:14px; font-size:12px; color:var(--muted); text-align:center;">
+          游戏会自动存档于本地
+        </div>
+        <div class="btn-row" style="margin-top:16px;">
+          <button class="btn primary" onclick="window.open('https://github.com/ccccshark/guzhenren-mud', '_blank')">
+            GitHub 仓库
+          </button>
+        </div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button class="btn" onclick="UI.closePanel()">关闭</button>
+        </div>
+    `;
+    document.getElementById('panel-title').textContent = '关于';
+    document.getElementById('panel-body').innerHTML = html;
+    document.getElementById('overlay').classList.remove('hidden');
   },
 
   // ---------- 状态刷新 ----------
@@ -72,6 +126,14 @@ const UI = {
     document.getElementById('s-crit').textContent = p.crit;
     document.getElementById('s-dodge').textContent = p.dodge;
     document.getElementById('s-stone').textContent = p.primeval;
+    // 健康状态
+    const hs = getHealthState(p);
+    const healthEl = document.getElementById('s-health');
+    if (healthEl) {
+      healthEl.textContent = hs.name;
+      const colors = ['var(--jade)','var(--gold)','var(--orange)','var(--blood)','#ff3333'];
+      healthEl.style.color = colors[Math.min(p.healthLevel, 4)];
+    }
   },
   setBar(type, cur, max) {
     const pct = max>0 ? (cur/max*100) : 0;
@@ -97,7 +159,8 @@ const UI = {
 
     // 战斗节点
     if (ev.isBattle) {
-      this.startBattle(ev.enemy, ev.onWin, ev.onLose);
+      const enemyId = typeof ev.getEnemy === 'function' ? ev.getEnemy(this.player) : ev.enemy;
+      this.startBattle(enemyId, ev.onWin, ev.onLose);
       return;
     }
     // 副本节点
@@ -114,10 +177,12 @@ const UI = {
     // 渲染场景与文本
     document.getElementById('scene-tag').textContent = ev.scene || '';
     const textEl = document.getElementById('story-text');
-    if (Array.isArray(ev.text)) {
-      textEl.innerHTML = ev.text.map(t => `<p>${t}</p>`).join('');
+    let textContent = ev.text;
+    if (typeof textContent === 'function') textContent = textContent(this.player);
+    if (Array.isArray(textContent)) {
+      textEl.innerHTML = textContent.map(t => `<p>${t}</p>`).join('');
     } else {
-      textEl.innerHTML = `<p>${ev.text}</p>`;
+      textEl.innerHTML = `<p>${textContent}</p>`;
     }
     this.renderLog();
     this.renderChoices(ev);
@@ -128,8 +193,10 @@ const UI = {
   renderChoices(ev) {
     const box = document.getElementById('choices');
     box.innerHTML = '';
-    if (!ev.choices) return;
-    ev.choices.forEach((ch, idx) => {
+    let choices = ev.choices;
+    if (typeof choices === 'function') choices = choices(this.player);
+    if (!choices) return;
+    choices.forEach((ch, idx) => {
       const available = choiceAvailable(this.player, ch);
       const btn = document.createElement('button');
       btn.className = 'choice-btn' + (available ? '' : ' disabled');
@@ -397,6 +464,9 @@ const UI = {
     const title = document.getElementById('panel-title');
     document.getElementById('overlay').classList.remove('hidden');
     switch(type) {
+      case 'bag': title.textContent='背包'; this.renderBagPanel(body); break;
+      case 'aperture': title.textContent='空窍'; this.renderAperturePanel(body); break;
+      case 'market': title.textContent='蛊市'; this.renderMarketPanel(body); break;
       case 'gu': title.textContent='蛊虫·空窍'; this.renderGuPanel(body); break;
       case 'equip': title.textContent='装备'; this.renderEquipPanel(body); break;
       case 'fusion': title.textContent='蛊虫融合'; this.renderFusionPanel(body); break;
@@ -406,6 +476,7 @@ const UI = {
       case 'shop': title.textContent='商铺'; this.renderShopPanel(body); break;
       case 'achieve': title.textContent='成就'; this.renderAchievePanel(body); break;
       case 'menu': title.textContent='菜单'; this.renderMenuPanel(body); break;
+      case 'world': title.textContent='世界频道'; this.renderWorldPanel(body); break;
     }
   },
   openPanelText(title, text) {
@@ -473,6 +544,198 @@ const UI = {
     });
   },
 
+  // 背包面板
+  renderBagPanel(body) {
+    const p = this.player;
+    let html = `<div class="list-item"><div class="info">
+      <div class="name">蛊虫（${p.guBag.length}）</div>
+      <div class="desc">点击蛊虫可放入空窍或出售</div>
+    </div></div>`;
+    if (p.guBag.length === 0) {
+      html += '<div class="empty-tip">背包空空如也，快去获取蛊虫吧</div>';
+    } else {
+      p.guBag.forEach(id => {
+        const g = getGuData(id);
+        const equipped = p.equippedGu.includes(id);
+        const price = getGuSellPrice(id);
+        const effStr = Object.entries(g.effects||{}).map(([k,v])=>`${k}+${v}`).join(' ');
+        html += `<div class="list-item" data-bag-gu="${id}">
+          <div class="grade g${g.grade}">${g.grade}转</div>
+          <div class="info">
+            <div class="name">${g.name} ${g.immortal?'<span class="equipped-tag">仙</span>':''} ${equipped?'<span class="equipped-tag">空窍中</span>':''}</div>
+            <div class="desc">${g.desc}</div>
+            <div class="effects">${effStr}</div>
+            <div class="actions">
+              ${equipped ?
+                `<button class="mini-btn" data-gu-act="unequip" data-gu-id="${id}">卸下</button>` :
+                `<button class="mini-btn primary" data-gu-act="equip" data-gu-id="${id}">放入空窍</button>
+                 <button class="mini-btn danger" data-gu-act="sell" data-gu-id="${id}">售${price}</button>`
+              }
+            </div>
+          </div>
+        </div>`;
+      });
+    }
+    html += '<div class="muted" style="margin:14px 0 8px">丹药（点击使用）：</div>';
+    const itemNames = {
+      hp_potion:'回血丹', mp_potion:'回元丹', exp_pill:'培元丹',
+      big_hp_potion:'大还丹', big_mp_potion:'凝元丹',
+      healing_pill:'疗伤丹', aperture_pill:'升窍丹'
+    };
+    const itemDescs = {
+      hp_potion:'回复300气血', mp_potion:'回复200真元', exp_pill:'获得100修为',
+      big_hp_potion:'回复2000气血', big_mp_potion:'回复1500真元',
+      healing_pill:'减轻30点伤势', aperture_pill:'尝试提升空窍1级'
+    };
+    let hasItem = false;
+    Object.keys(itemNames).forEach(id => {
+      const count = p.items[id] || 0;
+      if (count > 0) {
+        hasItem = true;
+        html += `<div class="list-item">
+          <div class="info">
+            <div class="name">${itemNames[id]} ×${count}</div>
+            <div class="desc">${itemDescs[id]}</div>
+            <div class="actions">
+              <button class="mini-btn primary" data-use-item="${id}">使用</button>
+            </div>
+          </div>
+        </div>`;
+      }
+    });
+    if (!hasItem) html += '<div class="empty-tip">暂无丹药</div>';
+    body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
+    body.querySelectorAll('[data-gu-act]').forEach(btn => {
+      btn.onclick = () => {
+        const act = btn.dataset.guAct;
+        const id = btn.dataset.guId;
+        if (act === 'equip') {
+          this.flashToast(equipGu(p, id));
+        } else if (act === 'unequip') {
+          this.flashToast(unequipGu(p, id));
+        } else if (act === 'sell') {
+          this.flashToast(sellGu(p, id));
+        }
+        this.renderBagPanel(body);
+        this.refreshStatus();
+      };
+    });
+    body.querySelectorAll('[data-use-item]').forEach(btn => {
+      btn.onclick = () => {
+        this.flashToast(useItem(p, btn.dataset.useItem));
+        this.renderBagPanel(body);
+        this.refreshStatus();
+      };
+    });
+  },
+
+  // 空窍面板
+  renderAperturePanel(body) {
+    const p = this.player;
+    const aper = APERTURE_LEVELS[p.apertureLv-1];
+    let html = `<div class="list-item"><div class="info">
+      <div class="name">空窍：${aper.name}（${p.apertureLv}级）</div>
+      <div class="desc">蛊槽 ${p.equippedGu.length}/${aper.slots}，可装备蛊虫上限 ${aper.maxGuGrade}转</div>
+    </div></div>`;
+    html += '<div class="muted" style="margin:8px 0">空窍中的蛊虫（战斗中生效，不可出售）：</div>';
+    if (p.equippedGu.length === 0) {
+      html += '<div class="empty-tip">空窍中暂无蛊虫</div>';
+    } else {
+      p.equippedGu.forEach(id => {
+        const g = getGuData(id);
+        const effStr = Object.entries(g.effects||{}).map(([k,v])=>`${k}+${v}`).join(' ');
+        html += `<div class="list-item">
+          <div class="grade g${g.grade}">${g.grade}转</div>
+          <div class="info">
+            <div class="name">${g.name} ${g.immortal?'<span class="equipped-tag">仙</span>':''}</div>
+            <div class="desc">${g.desc}</div>
+            <div class="effects">${effStr}</div>
+            <div class="actions">
+              <button class="mini-btn" data-ap-act="unequip" data-gu-id="${id}">卸下</button>
+            </div>
+          </div>
+        </div>`;
+      });
+    }
+    html += '<div class="muted" style="margin:14px 0 8px">背包中可放入空窍的蛊虫：</div>';
+    const bagGuInAperture = p.guBag.filter(id => !p.equippedGu.includes(id));
+    if (bagGuInAperture.length === 0) {
+      html += '<div class="empty-tip">背包中暂无其他蛊虫</div>';
+    } else {
+      bagGuInAperture.forEach(id => {
+        const g = getGuData(id);
+        const canEquip = g.grade <= aper.maxGuGrade;
+        const effStr = Object.entries(g.effects||{}).map(([k,v])=>`${k}+${v}`).join(' ');
+        html += `<div class="list-item">
+          <div class="grade g${g.grade}">${g.grade}转</div>
+          <div class="info">
+            <div class="name">${g.name} ${g.immortal?'<span class="equipped-tag">仙</span>':''}</div>
+            <div class="desc">${g.desc}</div>
+            <div class="effects">${effStr}</div>
+            <div class="actions">
+              ${canEquip ?
+                `<button class="mini-btn primary" data-ap-act="equip" data-gu-id="${id}">放入空窍</button>` :
+                '<span class="locked">空窍等级不足</span>'
+              }
+            </div>
+          </div>
+        </div>`;
+      });
+    }
+    body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
+    body.querySelectorAll('[data-ap-act]').forEach(btn => {
+      btn.onclick = () => {
+        const act = btn.dataset.apAct;
+        const id = btn.dataset.guId;
+        if (act === 'equip') {
+          this.flashToast(equipGu(p, id));
+        } else if (act === 'unequip') {
+          this.flashToast(unequipGu(p, id));
+        }
+        this.renderAperturePanel(body);
+        this.refreshStatus();
+      };
+    });
+  },
+
+  // 蛊市面板
+  renderMarketPanel(body) {
+    const p = this.player;
+    let html = `<div class="list-item"><div class="info">
+      <div class="name">蛊市 · 出售蛊虫</div>
+      <div class="desc">元石：${p.primeval} | 仅可出售背包中未放入空窍的蛊虫</div>
+    </div></div>`;
+    html += '<div class="muted" style="margin:8px 0">可出售的蛊虫：</div>';
+    const sellable = p.guBag.filter(id => !p.equippedGu.includes(id));
+    if (sellable.length === 0) {
+      html += '<div class="empty-tip">暂无可出售的蛊虫（空窍中的蛊虫不可出售）</div>';
+    } else {
+      sellable.forEach(id => {
+        const g = getGuData(id);
+        const price = getGuSellPrice(id);
+        html += `<div class="list-item">
+          <div class="grade g${g.grade}">${g.grade}转</div>
+          <div class="info">
+            <div class="name">${g.name} ${g.immortal?'<span class="equipped-tag">仙</span>':''}</div>
+            <div class="desc">${g.desc}</div>
+            <div class="effects">售价：${price} 元石</div>
+            <div class="actions">
+              <button class="mini-btn danger" data-market-sell="${id}">出售</button>
+            </div>
+          </div>
+        </div>`;
+      });
+    }
+    body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
+    body.querySelectorAll('[data-market-sell]').forEach(btn => {
+      btn.onclick = () => {
+        this.flashToast(sellGu(p, btn.dataset.marketSell));
+        this.renderMarketPanel(body);
+        this.refreshStatus();
+      };
+    });
+  },
+
   // 装备面板
   renderEquipPanel(body) {
     const p = this.player;
@@ -522,14 +785,13 @@ const UI = {
     if (p.guBag.length < 2) {
       html += '<div class="empty-tip">蛊虫不足，至少需要2只</div>';
     } else {
-      // 已选
       html += `<div id="fusion-selected" class="list-item"><div class="info">
         <div class="name">已选：<span id="fusion-names">无</span></div></div></div>`;
-      p.guBag.forEach(id => {
+      p.guBag.forEach((id, idx) => {
         const g = getGuData(id);
         html += `<div class="list-item"><div class="grade g${g.grade}">${g.grade}转</div>
           <div class="info"><div class="name">${g.name}</div><div class="desc">${g.desc}</div>
-          <div class="actions"><button class="mini-btn" data-fuse-id="${id}">选择</button></div></div></div>`;
+          <div class="actions"><button class="mini-btn" data-fuse-idx="${idx}">选择</button></div></div></div>`;
       });
       html += `<div class="btn-row"><button class="btn primary" id="fuse-do">融合</button></div>`;
     }
@@ -542,29 +804,39 @@ const UI = {
     });
     body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
     this.fusionSelected = [];
-    body.querySelectorAll('[data-fuse-id]').forEach(b => {
+    body.querySelectorAll('[data-fuse-idx]').forEach(b => {
       b.onclick = () => {
-        const id = b.dataset.fuseId;
-        const idx = this.fusionSelected.indexOf(id);
-        if (idx >= 0) this.fusionSelected.splice(idx, 1);
-        else if (this.fusionSelected.length < 2) this.fusionSelected.push(id);
-        else this.flashToast('最多选2只');
-        this.updateFusionSelected();
+        const idx = parseInt(b.dataset.fuseIdx);
+        const id = p.guBag[idx];
+        const selIdx = this.fusionSelected.indexOf(idx);
+        if (selIdx >= 0) {
+          this.fusionSelected.splice(selIdx, 1);
+          b.textContent = '选择';
+          b.classList.remove('primary');
+        } else if (this.fusionSelected.length < 2) {
+          this.fusionSelected.push(idx);
+          b.textContent = '已选';
+          b.classList.add('primary');
+        } else {
+          this.flashToast('最多选2只');
+        }
+        this.updateFusionSelected(p);
       };
     });
     const doBtn = body.querySelector('#fuse-do');
     if (doBtn) doBtn.onclick = () => {
       if (this.fusionSelected.length !== 2) { this.flashToast('请选2只'); return; }
-      const r = doFusion(p, [...this.fusionSelected]);
+      const ids = this.fusionSelected.map(idx => p.guBag[idx]);
+      const r = doFusion(p, ids);
       this.flashToast(r.msg);
       if (r.ok) { this.fusionSelected = []; this.renderFusionPanel(body); this.refreshStatus(); }
     };
   },
-  updateFusionSelected() {
+  updateFusionSelected(p) {
     const el = document.getElementById('fusion-names');
     if (!el) return;
     el.textContent = this.fusionSelected.length ?
-      this.fusionSelected.map(id=>getGuData(id).name).join(' + ') : '无';
+      this.fusionSelected.map(idx => getGuData(p.guBag[idx]).name).join(' + ') : '无';
   },
 
   // 杀招面板
@@ -672,6 +944,40 @@ const UI = {
   },
 
   // 成就面板
+  // 世界频道面板
+  renderWorldPanel(body) {
+    const p = this.player;
+    if (p.worldMessages.length === 0) {
+      // 生成几条初始消息
+      for (let i = 0; i < 5; i++) {
+        const msg = generateWorldMessage(p);
+        addWorldMessage(p, msg);
+      }
+    }
+    let html = '<div style="margin-bottom:10px; display:flex; gap:8px; align-items:center;">';
+    html += '<div class="muted" style="flex:1;">江湖传闻 · 天地异象</div>';
+    html += '<button class="mini-btn" id="refresh-world-btn">刷新</button>';
+    html += '</div>';
+    html += '<div id="world-messages" style="max-height:380px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">';
+    p.worldMessages.forEach(msg => {
+      const typeInfo = WORLD_CHANNEL_TYPES[msg.type] || WORLD_CHANNEL_TYPES.EVENT;
+      html += `<div class="world-msg" style="padding:8px 10px; background:var(--bg2); border-radius:6px; font-size:13px; line-height:1.6; border-left:3px solid ${typeInfo.color};">
+        <span style="color:${typeInfo.color}; font-weight:bold; margin-right:4px;">${typeInfo.icon}</span>
+        <span style="color:var(--text);">${msg.text}</span>
+      </div>`;
+    });
+    html += '</div>';
+    body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
+    const refreshBtn = document.getElementById('refresh-world-btn');
+    if (refreshBtn) {
+      refreshBtn.onclick = () => {
+        const msg = generateWorldMessage(p);
+        addWorldMessage(p, msg);
+        this.renderWorldPanel(body);
+      };
+    }
+  },
+
   renderAchievePanel(body) {
     const p = this.player;
     let html = `<div class="muted" style="margin-bottom:8px">已解锁 ${p.achievements.length}/${ACHIEVEMENTS.length}</div>`;
@@ -697,25 +1003,18 @@ const UI = {
   // 菜单面板
   renderMenuPanel(body) {
     const p = this.player;
+    const hs = getHealthState(p);
+    const healthColors = ['var(--jade)','var(--gold)','var(--orange)','var(--blood)','#ff3333'];
     let html = `<div class="list-item"><div class="info">
       <div class="name">${p.name}</div>
       <div class="desc">${p.rank}转·${REALMS[p.rank-1].name} | ${APERTURE_LEVELS[p.apertureLv-1].name}</div>
       <div class="desc">元石 ${p.primeval} | 蛊虫 ${p.guBag.length} | 装备 ${p.equipBag.length}</div>
+      <div class="desc">健康状态：<span style="color:${healthColors[Math.min(p.healthLevel,4)]}; font-weight:bold;">${hs.name}</span>（伤势 ${Math.floor(p.injury)}/100）</div>
     </div></div>`;
-    html += `<div class="list-item"><div class="info"><div class="name">使用丹药</div>`;
-    html += `<div class="actions">
-      <button class="mini-btn" data-use="hp_potion">回血丹×${p.items.hp_potion||0}</button>
-      <button class="mini-btn" data-use="mp_potion">回元丹×${p.items.mp_potion||0}</button>
-      <button class="mini-btn" data-use="exp_pill">培元丹×${p.items.exp_pill||0}</button>
-    </div></div></div>`;
     html += `<div class="btn-row"><button class="btn primary" onclick="UI.saveManual()">保存游戏</button></div>`;
     html += `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
     html += `<div class="btn-row"><button class="btn danger" onclick="UI.confirmReset()">重新开始</button></div>`;
     body.innerHTML = html;
-    body.querySelectorAll('[data-use]').forEach(b => b.onclick = () => {
-      this.flashToast(useItem(p, b.dataset.use));
-      this.renderMenuPanel(body); this.refreshStatus();
-    });
   },
   saveManual() {
     if (saveGame(this.player)) this.flashToast('已保存');

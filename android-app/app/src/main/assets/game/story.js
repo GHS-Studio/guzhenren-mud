@@ -103,23 +103,147 @@ const STORY_EVENTS = {
       { text: '找古月琴攀谈，探听消息', next: 'meet_qin',
         effect: (p) => { p.flags.metQin = true; return '你走向角落的古月琴。'; } },
       { text: '挑战族中天才古月方正', next: 'challenge_fangzheng',
-        effect: () => '你径直走向古月方正。' }
+        effect: () => '你径直走向古月方正。' },
+      { text: '尝试闭关突破', next: 'meditate_breakthrough_early',
+        condition: (p) => p.exp >= REALMS[p.rank - 1].cap }
+    ]
+  },
+
+  // ====== 早期闭关突破（山寨阶段） ======
+  meditate_breakthrough_early: {
+    scene: '古月山寨·闭关',
+    text: (p) => {
+      const nextRank = p.rank + 1;
+      const need = REALMS[p.rank - 1]?.cap || 999;
+      const overflow = Math.min(0.25, Math.max(0, (p.exp - need) / need * 0.25));
+      let rate = 0.45 + overflow + (p.apertureLv - nextRank) * 0.08;
+      rate -= p.healthLevel * 0.08;
+      rate -= (nextRank - 1) * 0.04;
+      rate = Math.min(90, Math.max(15, Math.floor(rate * 100)));
+      const hs = HEALTH_STATES[p.healthLevel] || HEALTH_STATES[0];
+      return [
+        '你寻一静室，盘膝而坐，运转蛊力。',
+        `当前修为：${p.exp}/${need}（${p.exp >= need ? '已圆满' : '未圆满'}）`,
+        `预计突破成功率：约 ${rate}%`,
+        `健康状态：${hs.name}（${hs.desc}）`,
+        '注意：突破失败可能遭到蛊虫反噬，轻则重伤，重则跌境！',
+      ];
+    },
+    choices: [
+      { text: '尝试突破当前境界', next: 'try_breakthrough_early' },
+      { text: '返回山寨', next: 'aperture_result' }
+    ]
+  },
+
+  try_breakthrough_early: {
+    scene: '古月山寨·闭关',
+    text: ['你开始冲击境界瓶颈……'],
+    onEnter: (p) => {
+      if (p.rank >= REALMS.length) {
+        p.flags.maxRank = true; return;
+      }
+      const need = REALMS[p.rank - 1].cap;
+      if (p.exp < need) { p.flags.breakFail = true; p.flags.failReason='修为不足'; return; }
+      const nextRank = p.rank + 1;
+      const overflow = Math.min(0.25, (p.exp - need) / need * 0.25);
+      let rate = 0.45 + overflow + (p.apertureLv - nextRank) * 0.08;
+      if (hasGu(p,'spring_autumn')) rate += 0.2;
+      if (hasGu(p,'five_element'))  rate += 0.15;
+      if (hasGu(p,'destiny_star'))  rate += 0.25;
+      if (p.flags.reborn) rate += 0.15;
+      rate -= p.healthLevel * 0.08;
+      rate -= (nextRank - 1) * 0.04;
+      rate = Math.min(0.9, Math.max(0.15, rate));
+      p.flags.breakRate = Math.floor(rate * 100);
+      if (Math.random() < rate) {
+        p.rank = nextRank; p.exp -= need;
+        if (nextRank === 2) { p.flags.brokeRank2 = true; gainAchievement(p,'rank2'); }
+        if (nextRank === 4) gainAchievement(p,'rank4');
+        if (nextRank === 6) gainAchievement(p,'rank6');
+        if (nextRank === 9) gainAchievement(p,'rank9');
+        if (nextRank % 2 === 0 && p.apertureLv < 9) {
+          p.apertureLv++;
+          if (p.apertureLv >= 5) gainAchievement(p,'aperture_5');
+        }
+        p.hp = p.maxHp; p.mp = p.maxMp;
+        p.flags.breakSuccess = true;
+        recalcStats(p);
+        p.hp = p.maxHp; p.mp = p.maxMp;
+        if (Math.random() < 0.15) { addInjury(p, 8); p.flags.breakMinorInjury = true; }
+      } else {
+        p.flags.breakFail = true;
+        const backlashRate = 0.25 + (nextRank - 2) * 0.04;
+        if (Math.random() < backlashRate && p.rank > 1) {
+          const severe = Math.random() < 0.25;
+          if (severe) {
+            p.rank--;
+            p.exp = Math.floor(REALMS[p.rank-1].cap * 0.3);
+            addInjury(p, 35);
+            p.flags.failReason = '蛊虫反噬严重，根基受损，境界跌落！';
+            p.flags.backlashSevere = true;
+            recalcStats(p);
+            p.hp = Math.floor(p.maxHp * 0.4);
+          } else {
+            addInjury(p, 20);
+            p.flags.failReason = '蛊虫反噬，身负重伤，修为大损！';
+            p.exp = Math.floor(p.exp * 0.65);
+          }
+        } else {
+          p.flags.failReason = '功亏一篑，修为略有损耗';
+          p.exp = Math.floor(p.exp * 0.8);
+        }
+      }
+    },
+    choices: [
+      { text: '查看结果', next: 'breakthrough_early_result' }
+    ]
+  },
+
+  breakthrough_early_result: {
+    scene: '古月山寨·闭关',
+    text: ['突破结束。'],
+    choices: [
+      { text: '返回山寨', next: 'aperture_result',
+        effect: (p) => {
+          if (p.flags.breakSuccess) { p.flags.breakSuccess = false;
+            return `恭喜！你突破至 ${REALMS[p.rank-1].rank}转${REALMS[p.rank-1].name}！`; }
+          if (p.flags.maxRank) { return '你已至九转天尊之境，无境可破。'; }
+          const reason = p.flags.failReason || '';
+          p.flags.breakFail = false;
+          p.flags.failReason = undefined;
+          if (reason) return `突破失败：${reason}`;
+          return '突破失败，修为略有损耗，再接再厉。';
+        } }
     ]
   },
 
   train_backyard: {
     scene: '古月山寨·后山',
-    text: [
-      '后山林木葱郁，月华如水。',
-      '你运使月光蛊，于石上吐纳。',
-      '忽然，林中传来一阵窸窣声——一只野猪蛊兽窜出！'
-    ],
-    choices: [
-      { text: '拔剑迎击', next: 'battle_boar',
-        effect: () => '你拔出木剑，凝神应战。' },
-      { text: '退回避战', next: 'aperture_result',
-        effect: (p) => { p.exp += 10; return '你退回山寨，虽避战却略有感悟（+10修为）。'; } }
-    ]
+    text: (p) => {
+      if (p.flags.boarKilled) {
+        return ['后山林木葱郁，月华如水。', '你运使月光蛊，于石上吐纳修炼。', '山间寂静，再无野猪出没。'];
+      }
+      return [
+        '后山林木葱郁，月华如水。',
+        '你运使月光蛊，于石上吐纳。',
+        '忽然，林中传来一阵窸窣声——一只野猪蛊兽窜出！'
+      ];
+    },
+    choices: (p) => {
+      if (p.flags.boarKilled) {
+        return [
+          { text: '继续吐纳修炼', next: 'aperture_result',
+            effect: (p) => { p.exp += 15; return '你静心吐纳，修为略有精进（+15修为）。'; } },
+          { text: '返回山寨', next: 'aperture_result' }
+        ];
+      }
+      return [
+        { text: '拔剑迎击', next: 'battle_boar',
+          effect: () => '你拔出木剑，凝神应战。' },
+        { text: '退回避战', next: 'aperture_result',
+          effect: (p) => { p.exp += 10; return '你退回山寨，虽避战却略有感悟（+10修为）。'; } }
+      ];
+    }
   },
 
   battle_boar: {
@@ -137,7 +261,7 @@ const STORY_EVENTS = {
       '你拾起它掉落的少量元石，又觉气血运转更畅。',
       '此时，古月琴不知何时出现在林边，目光复杂地看着你。'
     ],
-    onEnter: (p) => { p.primeval += 15; p.exp += 30; p.flags.kills = (p.flags.kills||0)+1; },
+    onEnter: (p) => { p.primeval += 15; p.exp += 30; p.flags.kills = (p.flags.kills||0)+1; p.flags.boarKilled = true; },
     choices: [
       { text: '与古月琴交谈', next: 'meet_qin' },
       { text: '不以为意，返回山寨', next: 'aperture_result' }
@@ -565,11 +689,137 @@ const STORY_EVENTS = {
       { text: '东去集市补给', next: 'market' },
       { text: '打听福地下落', next: 'seek_blessing',
         effect: (p) => { p.flags.askedBlessing = true; } },
-      { text: '西行查看遇盗商队（支线）', next: 'escort_merchant' },
+      { text: '西行查看遇盗商队（支线）', next: 'escort_merchant',
+        condition: (p) => !p.flags.merchantDone },
       { text: '寻幽探秘，看看有无古墓（支线）', next: 'tomb_rumor',
-        condition: (p) => p.rank >= 2 },
+        condition: (p) => p.rank >= 2 && !p.flags.tombDone },
+      { text: '随机闯荡江湖（可能遇到奇遇/危险）', next: 'random_wander' },
       { text: '寻访名师指点（支线）', next: 'seek_master',
-        condition: (p) => p.rank >= 3 }
+        condition: (p) => p.rank >= 3 && !p.flags.masterDone },
+      { text: '寻找洞府闭关突破', next: 'meditate_breakthrough_jianghu',
+        condition: (p) => p.exp >= REALMS[p.rank - 1].cap && p.rank < 6 },
+      { text: '寻找仙道机缘（6转后）', next: 'immortal_path_start',
+        condition: (p) => p.rank >= 6 },
+      { text: '返回古月山寨（仅休息补给）', next: 'return_village_rest' }
+    ]
+  },
+
+  return_village_rest: {
+    scene: '古月山寨',
+    text: ['你回到古月山寨，稍作休整。', '族中长老对你外出历练颇为赞许。'],
+    onEnter: (p) => { p.hp = p.maxHp; p.mp = p.maxMp; },
+    choices: [
+      { text: '继续闯荡江湖', next: 'leave_clan' }
+    ]
+  },
+
+  // ====== 江湖阶段闭关突破 ======
+  meditate_breakthrough_jianghu: {
+    scene: '洞府·闭关',
+    text: (p) => {
+      const nextRank = p.rank + 1;
+      const need = REALMS[p.rank - 1]?.cap || 999;
+      const overflow = Math.min(0.25, Math.max(0, (p.exp - need) / need * 0.25));
+      let rate = 0.45 + overflow + (p.apertureLv - nextRank) * 0.08;
+      rate -= p.healthLevel * 0.08;
+      rate -= (nextRank - 1) * 0.04;
+      rate = Math.min(90, Math.max(15, Math.floor(rate * 100)));
+      const hs = HEALTH_STATES[p.healthLevel] || HEALTH_STATES[0];
+      return [
+        '你寻得一处隐秘山洞，盘膝而坐，运转蛊力。',
+        `当前修为：${p.exp}/${need}（${p.exp >= need ? '已圆满' : '未圆满'}）`,
+        `预计突破成功率：约 ${rate}%`,
+        `健康状态：${hs.name}（${hs.desc}）`,
+        '注意：突破失败可能遭到蛊虫反噬，轻则重伤，重则跌境！',
+        '（6转以上需寻找仙道机缘方可突破）',
+      ];
+    },
+    choices: [
+      { text: '尝试突破当前境界', next: 'try_breakthrough_jianghu' },
+      { text: '返回江湖', next: 'leave_clan' }
+    ]
+  },
+
+  try_breakthrough_jianghu: {
+    scene: '洞府·闭关',
+    text: ['你开始冲击境界瓶颈……'],
+    onEnter: (p) => {
+      if (p.rank >= REALMS.length) {
+        p.flags.maxRank = true; return;
+      }
+      const need = REALMS[p.rank - 1].cap;
+      if (p.exp < need) { p.flags.breakFail = true; p.flags.failReason='修为不足'; return; }
+      const nextRank = p.rank + 1;
+      if (nextRank >= 7) { p.flags.breakFail = true; p.flags.failReason='6转以上需寻找仙道机缘'; return; }
+      const overflow = Math.min(0.25, (p.exp - need) / need * 0.25);
+      let rate = 0.45 + overflow + (p.apertureLv - nextRank) * 0.08;
+      if (hasGu(p,'spring_autumn')) rate += 0.2;
+      if (hasGu(p,'five_element'))  rate += 0.15;
+      if (hasGu(p,'destiny_star'))  rate += 0.25;
+      if (p.flags.reborn) rate += 0.15;
+      rate -= p.healthLevel * 0.08;
+      rate -= (nextRank - 1) * 0.04;
+      rate = Math.min(0.9, Math.max(0.15, rate));
+      p.flags.breakRate = Math.floor(rate * 100);
+      if (Math.random() < rate) {
+        p.rank = nextRank; p.exp -= need;
+        if (nextRank === 2) { p.flags.brokeRank2 = true; gainAchievement(p,'rank2'); }
+        if (nextRank === 4) gainAchievement(p,'rank4');
+        if (nextRank === 6) gainAchievement(p,'rank6');
+        if (nextRank === 9) gainAchievement(p,'rank9');
+        if (nextRank % 2 === 0 && p.apertureLv < 9) {
+          p.apertureLv++;
+          if (p.apertureLv >= 5) gainAchievement(p,'aperture_5');
+        }
+        p.hp = p.maxHp; p.mp = p.maxMp;
+        p.flags.breakSuccess = true;
+        recalcStats(p);
+        p.hp = p.maxHp; p.mp = p.maxMp;
+        if (Math.random() < 0.18) { addInjury(p, 10); p.flags.breakMinorInjury = true; }
+      } else {
+        p.flags.breakFail = true;
+        const backlashRate = 0.28 + (nextRank - 2) * 0.05;
+        if (Math.random() < backlashRate && p.rank > 1) {
+          const severe = Math.random() < 0.28;
+          if (severe) {
+            p.rank--;
+            p.exp = Math.floor(REALMS[p.rank-1].cap * 0.3);
+            addInjury(p, 38);
+            p.flags.failReason = '蛊虫反噬严重，根基受损，境界跌落！';
+            p.flags.backlashSevere = true;
+            recalcStats(p);
+            p.hp = Math.floor(p.maxHp * 0.4);
+          } else {
+            addInjury(p, 22);
+            p.flags.failReason = '蛊虫反噬，身负重伤，修为大损！';
+            p.exp = Math.floor(p.exp * 0.65);
+          }
+        } else {
+          p.flags.failReason = '功亏一篑，修为略有损耗';
+          p.exp = Math.floor(p.exp * 0.8);
+        }
+      }
+    },
+    choices: [
+      { text: '查看结果', next: 'breakthrough_jianghu_result' }
+    ]
+  },
+
+  breakthrough_jianghu_result: {
+    scene: '洞府·闭关',
+    text: ['突破结束。'],
+    choices: [
+      { text: '继续闯荡江湖', next: 'leave_clan',
+        effect: (p) => {
+          if (p.flags.breakSuccess) { p.flags.breakSuccess = false;
+            return `恭喜！你突破至 ${REALMS[p.rank-1].rank}转${REALMS[p.rank-1].name}！`; }
+          if (p.flags.maxRank) { return '你已至九转天尊之境，无境可破。'; }
+          const reason = p.flags.failReason || '';
+          p.flags.breakFail = false;
+          p.flags.failReason = undefined;
+          if (reason) return `突破失败：${reason}`;
+          return '突破失败，修为略有损耗，再接再厉。';
+        } }
     ]
   },
 
@@ -617,7 +867,7 @@ const STORY_EVENTS = {
       '"若少侠日后到南疆商会，可凭此信物得我商会庇护。"'
     ],
     onEnter: (p) => { p.primeval += 200; addGu(p,'eagle_eye'); p.flags.merchantFriend = true;
-      p.exp += 100; p.flags.kills = (p.flags.kills||0)+1; },
+      p.exp += 100; p.flags.kills = (p.flags.kills||0)+1; p.flags.merchantDone = true; },
     choices: [
       { text: '收下谢礼，继续闯荡', next: 'leave_clan' }
     ]
@@ -626,7 +876,7 @@ const STORY_EVENTS = {
   escort_lose: {
     scene: '官道',
     text: ['你被山贼头领击败，商队也遭劫掠，你只能黯然离去。'],
-    onEnter: (p) => { p.hp = 1; p.exp += 30; },
+    onEnter: (p) => { p.hp = 1; p.exp += 30; p.flags.merchantDone = true; },
     choices: [
       { text: '返回', next: 'leave_clan' }
     ]
@@ -638,7 +888,7 @@ const STORY_EVENTS = {
       '你与山贼头领分赃：商队的财物你分得一部分。',
       '此举虽获利甚快，却埋下恶名，正道蛊师将对你侧目。'
     ],
-    onEnter: (p) => { p.primeval += 300; p.flags.evil = (p.flags.evil||0)+2; },
+    onEnter: (p) => { p.primeval += 300; p.flags.evil = (p.flags.evil||0)+2; p.flags.merchantDone = true; },
     choices: [
       { text: '继续闯荡', next: 'leave_clan' }
     ]
@@ -675,7 +925,7 @@ const STORY_EVENTS = {
       '你大获丰收！'
     ],
     onEnter: (p) => { addEquip(p,'thunder_hammer'); addGu(p,'mirror_image'); p.primeval += 800;
-      p.exp += 500; p.flags.kills = (p.flags.kills||0)+1; },
+      p.exp += 500; p.flags.kills = (p.flags.kills||0)+1; p.flags.tombDone = true; },
     choices: [
       { text: '满载而归', next: 'leave_clan' }
     ]
@@ -688,6 +938,7 @@ const STORY_EVENTS = {
       const r = Math.random();
       if (r < 0.5) { addGu(p,'shadow_step'); p.primeval += 200; }
       else { p.hp = Math.max(1, p.hp - 200); }
+      p.flags.tombDone = true;
     },
     choices: [
       { text: '逃离古墓', next: 'leave_clan',
@@ -701,7 +952,7 @@ const STORY_EVENTS = {
   tomb_lose: {
     scene: '古墓',
     text: ['幽魂将军太强，你重伤逃离古墓。'],
-    onEnter: (p) => { p.hp = 1; p.exp += 100; },
+    onEnter: (p) => { p.hp = 1; p.exp += 100; p.flags.tombDone = true; },
     choices: [
       { text: '逃离', next: 'leave_clan' }
     ]
@@ -733,7 +984,7 @@ const STORY_EVENTS = {
       '他传授你"血剑蛊"炼制之法，并赠你一只血剑蛊。',
       '"好自为之。"'
     ],
-    onEnter: (p) => { addGu(p,'blood_sword'); p.exp += 300; p.flags.masterSelfish = true; },
+    onEnter: (p) => { addGu(p,'blood_sword'); p.exp += 300; p.flags.masterSelfish = true; p.flags.masterDone = true; },
     choices: [
       { text: '拜别老者', next: 'leave_clan' }
     ]
@@ -746,7 +997,7 @@ const STORY_EVENTS = {
       '他赠你一只玉莲蛊，并指点你福地"寒冰灵湖"的所在。'
     ],
     onEnter: (p) => { addGu(p,'jade_lotus'); p.exp += 300; p.flags.masterKind = true;
-      p.flags.knowIceLake = true; },
+      p.flags.knowIceLake = true; p.flags.masterDone = true; },
     choices: [
       { text: '拜别老者', next: 'leave_clan' }
     ]
@@ -759,7 +1010,7 @@ const STORY_EVENTS = {
       '他不仅传你铁拳蛊，更授你一段心法，令你修为大进。',
       '"你我缘分一场，他日仙道再会。"'
     ],
-    onEnter: (p) => { addGu(p,'iron_fist'); p.exp += 800; p.flags.masterZen = true; },
+    onEnter: (p) => { addGu(p,'iron_fist'); p.exp += 800; p.flags.masterZen = true; p.flags.masterDone = true; },
     choices: [
       { text: '拜别老者', next: 'leave_clan' }
     ]
@@ -877,6 +1128,7 @@ const STORY_EVENTS = {
         condition: (p) => p.rank >= 6 },
       { text: '探查古战场奇遇', next: 'ancient_battlefield',
         condition: (p) => p.rank >= 4 && !p.flags.ancientBattlefieldDone },
+      { text: '云游四方（随机奇遇）', next: 'random_wander' },
       { text: '闯荡江湖（回南疆）', next: 'leave_clan' }
     ]
   },
@@ -997,16 +1249,32 @@ const STORY_EVENTS = {
 
   meditate_breakthrough: {
     scene: '闭关',
-    text: [
-      '你寻一清净之地闭关。',
-      '修为若已圆满，可尝试突破下一境界。',
-      '突破成功率与自身实力相关。',
-      '注意：突破至7转及以上，需先渡过"天劫"方可成功。'
-    ],
+    text: (p) => {
+      const nextRank = p.rank + 1;
+      const need = REALMS[p.rank]?.cap || 99999999;
+      const overflow = Math.min(0.25, Math.max(0, (p.exp - need) / need * 0.25));
+      let rate = 0.45 + overflow + (p.apertureLv - nextRank) * 0.08;
+      if (hasGu(p,'spring_autumn')) rate += 0.2;
+      if (hasGu(p,'five_element'))  rate += 0.15;
+      if (hasGu(p,'destiny_star'))  rate += 0.25;
+      if (p.flags.reborn) rate += 0.15;
+      rate -= p.healthLevel * 0.08;
+      rate -= (nextRank - 1) * 0.04;
+      rate = Math.min(90, Math.max(15, Math.floor(rate * 100)));
+      const hs = HEALTH_STATES[p.healthLevel] || HEALTH_STATES[0];
+      return [
+        '你寻一清净之地闭关。',
+        `当前修为：${p.exp}/${need}（${p.exp >= need ? '已圆满' : '未圆满'}）`,
+        `预计突破成功率：约 ${rate}%`,
+        `健康状态：${hs.name}（${hs.desc}）`,
+        '注意：突破失败可能遭到蛊虫反噬，轻则重伤，重则跌境！',
+        '突破至6转及以上，需先渡过"天劫"方可成功。',
+      ];
+    },
     choices: [
       { text: '尝试突破当前境界', next: 'try_breakthrough' },
-      { text: '提前渡天劫（仅7转以上突破需要）', next: 'heaven_tribulation',
-        condition: (p) => p.rank >= 6 && !p.flags.tribulationPassed },
+      { text: '提前渡天劫（仅6转以上突破需要）', next: 'heaven_tribulation',
+        condition: (p) => p.rank >= 5 && !p.flags.tribulationPassed },
       { text: '继续历练', next: 'immortal_path_start' }
     ]
   },
@@ -1082,7 +1350,7 @@ const STORY_EVENTS = {
       { text: '继续', next: 'meditate_breakthrough',
         effect: (p) => {
           if (p.flags.tribSuccess) { p.flags.tribSuccess = false;
-            return '渡劫成功！根基大固，此后突破7转以上将更为顺遂。'; }
+            return '渡劫成功！根基大固，此后突破6转以上将更为顺遂。'; }
           if (p.flags.tribFail) { p.flags.tribFail = false;
             return '渡劫失败，你重伤垂死，修为大损。需养伤后再战。'; }
           return '';
@@ -1098,22 +1366,26 @@ const STORY_EVENTS = {
       if (nextRank > 9) { p.flags.maxRank = true; return; }
       const need = REALMS[p.rank].cap;
       if (p.exp < need) { p.flags.breakFail = true; p.flags.failReason='修为不足'; return; }
-      // 突破7转以上需先渡劫
-      if (nextRank >= 7 && !p.flags.tribulationPassed) {
-        p.flags.breakFail = true; p.flags.failReason='未渡天劫，无法突破7转以上'; return;
+      // 突破6转以上需先渡劫
+      if (nextRank >= 6 && !p.flags.tribulationPassed) {
+        p.flags.breakFail = true; p.flags.failReason='未渡天劫，无法突破6转以上'; return;
       }
-      // 平衡性突破公式：基础50% + 修为溢出加成(最多+25%) + 空窍差 + 仙蛊加成 + 重生加成
+      // 突破公式：基础45% + 修为溢出加成(最多+25%) + 空窍差 + 仙蛊加成 + 重生加成 - 伤势惩罚
       const overflow = Math.min(0.25, (p.exp - need) / need * 0.25);
-      let rate = 0.5 + overflow + (p.apertureLv - nextRank) * 0.08;
+      let rate = 0.45 + overflow + (p.apertureLv - nextRank) * 0.08;
       // 仙蛊加成
       if (hasGu(p,'spring_autumn')) rate += 0.2;
       if (hasGu(p,'five_element'))  rate += 0.15;
       if (hasGu(p,'destiny_star'))  rate += 0.25;
       if (p.flags.reborn) rate += 0.15;
+      // 伤势惩罚
+      rate -= p.healthLevel * 0.08;
       // 越高境界越难
-      rate -= (nextRank - 1) * 0.03;
-      rate = Math.min(0.95, Math.max(0.2, rate));
-      if (Math.random() < rate) {
+      rate -= (nextRank - 1) * 0.04;
+      rate = Math.min(0.9, Math.max(0.15, rate));
+      p.flags.breakRate = Math.floor(rate * 100);
+      const roll = Math.random();
+      if (roll < rate) {
         p.rank = nextRank; p.exp -= need;
         if (nextRank === 4) gainAchievement(p,'rank4');
         if (nextRank === 6) gainAchievement(p,'rank6');
@@ -1126,15 +1398,41 @@ const STORY_EVENTS = {
         // 突破回满气血真元
         p.hp = p.maxHp; p.mp = p.maxMp;
         p.flags.breakSuccess = true;
-        // 突破后需重新渡劫（下次7转以上突破）
-        if (nextRank >= 7) p.flags.tribulationPassed = false;
+        // 突破后需重新渡劫（下次6转以上突破）
+        if (nextRank >= 6) p.flags.tribulationPassed = false;
         recalcStats(p);
         p.hp = p.maxHp; p.mp = p.maxMp;
+        // 突破成功仍可能轻伤
+        if (Math.random() < 0.2) {
+          addInjury(p, 10);
+          p.flags.breakMinorInjury = true;
+        }
       } else {
         p.flags.breakFail = true;
-        p.flags.failReason = '功亏一篑';
-        // 失败仅损耗15%修为（原20%）
-        p.exp = Math.floor(p.exp * 0.85);
+        // 失败时的反噬判定
+        const backlashRate = 0.3 + (nextRank - 2) * 0.05;
+        if (Math.random() < backlashRate && p.rank > 1) {
+          // 蛊虫反噬
+          const backlashSevere = Math.random() < 0.3;
+          if (backlashSevere) {
+            // 严重反噬：跌境
+            p.rank--;
+            p.exp = Math.floor(REALMS[p.rank-1].cap * 0.3);
+            addInjury(p, 40);
+            p.flags.failReason = '蛊虫反噬严重，根基受损，境界跌落！';
+            p.flags.backlashSevere = true;
+            recalcStats(p);
+            p.hp = Math.floor(p.maxHp * 0.4);
+          } else {
+            // 轻微反噬：重伤
+            addInjury(p, 25);
+            p.flags.failReason = '蛊虫反噬，身负重伤，修为大损！';
+            p.exp = Math.floor(p.exp * 0.65);
+          }
+        } else {
+          p.flags.failReason = '功亏一篑，修为略有损耗';
+          p.exp = Math.floor(p.exp * 0.8);
+        }
       }
     },
     choices: [
@@ -1171,6 +1469,117 @@ const STORY_EVENTS = {
         condition: (p) => !p.flags.immortalPath },
       { text: '冲击九转天尊，问鼎结局', next: 'final_path',
         condition: (p) => p.rank >= 7 }
+    ]
+  },
+
+  // ====== 随机闯荡 ======
+  random_wander: {
+    scene: '江湖',
+    text: ['你漫无目的地游荡在江湖之中，不知前路将遇何事……'],
+    onEnter: (p) => {
+      const ev = getRandomEvent(p);
+      if (!ev) { p.flags.randomEvent = null; return; }
+      p.flags.randomEvent = ev;
+      if (ev.type !== 'combat') {
+        const rewardLogs = applyEventReward(p, ev.reward || {});
+        p.flags.randomRewardLogs = rewardLogs;
+      }
+    },
+    choices: [
+      { text: '继续前行', next: 'random_result' }
+    ]
+  },
+
+  random_result: {
+    scene: '江湖',
+    text: (p) => {
+      const ev = p.flags.randomEvent;
+      if (!ev) return ['什么也没发生，你继续上路。'];
+      const texts = [...ev.text];
+      if (ev.type !== 'combat' && p.flags.randomRewardLogs && p.flags.randomRewardLogs.length) {
+        texts.push('【收获】' + p.flags.randomRewardLogs.join('，'));
+      }
+      return texts;
+    },
+    choices: (p) => {
+      const ev = p.flags.randomEvent;
+      if (!ev) return [{ text: '继续', next: 'leave_clan' }];
+      if (ev.type === 'combat') {
+        return [
+          { text: `应战！（${getEnemyData(ev.enemy)?.name || '敌人'}）`, next: 'random_battle' },
+          { text: '设法避开', next: 'random_avoid' }
+        ];
+      }
+      return [
+        { text: '继续闯荡', next: 'random_wander' },
+        { text: '返回', next: p.rank >= 6 ? 'immortal_path_start' : 'leave_clan' }
+      ];
+    }
+  },
+
+  random_battle: {
+    scene: '战斗·遭遇',
+    isBattle: true,
+    getEnemy: (p) => p.flags.randomEvent?.enemy || 'wild_boar',
+    onWin: 'random_win',
+    onLose: 'random_lose'
+  },
+
+  random_win: {
+    scene: '江湖',
+    text: ['你击败了敌人！'],
+    onEnter: (p) => {
+      const ev = p.flags.randomEvent;
+      if (ev && ev.reward) {
+        const logs = applyEventReward(p, ev.reward);
+        p.flags.randomWinLogs = logs;
+      }
+    },
+    choices: [
+      { text: '继续闯荡', next: 'random_wander',
+        effect: (p) => {
+          const logs = p.flags.randomWinLogs;
+          delete p.flags.randomWinLogs;
+          delete p.flags.randomEvent;
+          if (logs && logs.length) return '收获：' + logs.join('，');
+          return '';
+        } },
+      { text: '返回休整', next: 'leave_clan',
+        effect: (p) => { delete p.flags.randomEvent; delete p.flags.randomWinLogs; } }
+    ]
+  },
+
+  random_lose: {
+    scene: '江湖',
+    text: ['你不敌对手，狼狈逃走。'],
+    onEnter: (p) => { delete p.flags.randomEvent; },
+    choices: [
+      { text: '继续上路', next: 'leave_clan',
+        effect: (p) => { p.hp = Math.max(1, Math.floor(p.maxHp * 0.3)); return '你重伤之余，勉强恢复了些许气力。'; } }
+    ]
+  },
+
+  random_avoid: {
+    scene: '江湖',
+    text: ['你小心翼翼地绕开了……'],
+    onEnter: (p) => {
+      const success = Math.random() < 0.6 + (p.dodge || 0) / 100;
+      p.flags.avoidSuccess = success;
+      if (!success) {
+        const ev = p.flags.randomEvent;
+        if (ev && ev.reward) {
+          p.exp = Math.max(0, p.exp - 50);
+        }
+      }
+      delete p.flags.randomEvent;
+    },
+    choices: [
+      { text: '继续', next: 'leave_clan',
+        effect: (p) => {
+          const ok = p.flags.avoidSuccess;
+          delete p.flags.avoidSuccess;
+          return ok ? '成功避开了危险。' : '被发现了！你仓促逃走，损失了一些修为。';
+        } }
     ]
   },
 

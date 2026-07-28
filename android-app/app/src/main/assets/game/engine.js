@@ -23,12 +23,16 @@ function createPlayer(name) {
     hp: 100, maxHp: 100,
     mp: 50,  maxMp: 50,
     atk: 10, def: 5, spd: 10, crit: 5, dodge: 5,
+    injury: 0,          // 伤势值 0-100，越高越重
+    healthLevel: 0,     // 健康等级 0-4
     // 蛊虫与装备
     guBag: [],          // 背包中的蛊虫 id 列表
     equippedGu: [],     // 已装备蛊虫 id 列表
     equipBag: [],       // 背包装备 [{id, uid}]
     equipped: { weapon:null, armor:null, accessory:null },
-    items: { hp_potion:0, mp_potion:0, exp_pill:0 },
+    items: { hp_potion:0, mp_potion:0, exp_pill:0, big_hp_potion:0, big_mp_potion:0, aperture_pill:0, healing_pill:0 },
+    // 世界频道
+    worldMessages: [],  // 世界频道消息缓存
     // 成就与统计
     achievements: [],
     stats: { kills:0, dungeonClears:0, blessingExplores:0, fusions:0, killMoves:0 },
@@ -71,6 +75,8 @@ function recalcStats(p) {
   if (p.hp > p.maxHp) p.hp = p.maxHp;
   if (p.mp > p.maxMp) p.mp = p.maxMp;
   if (p.hp <= 0) p.hp = 1;
+  // 健康状态修正
+  applyHealthModifiers(p);
 }
 
 function applyEffects(p, eff) {
@@ -89,7 +95,91 @@ function applyEffects(p, eff) {
   if (eff.combo) p.combo = (p.combo||0) + eff.combo;
   if (eff.reflect) p.reflect = (p.reflect||0) + eff.reflect;
   if (eff.ignoreDef) p.ignoreDef = (p.ignoreDef||0) + eff.ignoreDef;
-  if (eff.freeze) p.freeze = (p.freeze||0) + eff.freeze;
+  if (p.freeze) p.freeze = (p.freeze||0) + eff.freeze;
+}
+
+// ---------- 健康/伤势系统 ----------
+function updateHealthLevel(p) {
+  if (p.injury <= 0) { p.healthLevel = 0; p.injury = 0; }
+  else if (p.injury < 20) p.healthLevel = 0;
+  else if (p.injury < 40) p.healthLevel = 1;
+  else if (p.injury < 60) p.healthLevel = 2;
+  else if (p.injury < 80) p.healthLevel = 3;
+  else p.healthLevel = 4;
+}
+function getHealthState(p) {
+  return HEALTH_STATES[p.healthLevel] || HEALTH_STATES[0];
+}
+function addInjury(p, amount) {
+  p.injury = Math.min(100, p.injury + amount);
+  updateHealthLevel(p);
+  if (p.injury >= 100) return 'critical';
+  if (p.injury >= 80) return 'endangered';
+  return null;
+}
+function healInjury(p, amount) {
+  p.injury = Math.max(0, p.injury - amount);
+  updateHealthLevel(p);
+}
+function applyHealthModifiers(p) {
+  const hs = getHealthState(p);
+  if (p.healthLevel === 0) return;
+  p.atk = Math.floor(p.atk * hs.atkMod);
+  p.def = Math.floor(p.def * hs.defMod);
+  p.spd = Math.floor(p.spd * hs.spdMod);
+}
+function checkInjuryConsequences(p) {
+  const results = [];
+  if (p.injury >= 100) {
+    if (p.rank > 1 && Math.random() < 0.5) {
+      p.rank--;
+      p.injury = 60;
+      updateHealthLevel(p);
+      recalcStats(p);
+      p.hp = p.maxHp; p.mp = p.maxMp;
+      results.push({ type: 'rank_drop', msg: `伤势过重，境界跌落至${p.rank}转！` });
+    } else {
+      results.push({ type: 'death', msg: '你伤势过重，不幸陨落...' });
+    }
+  } else if (p.injury >= 80 && Math.random() < 0.1) {
+    if (p.rank > 1 && Math.random() < 0.3) {
+      p.rank--;
+      p.injury = 50;
+      updateHealthLevel(p);
+      recalcStats(p);
+      p.hp = Math.floor(p.maxHp * 0.5);
+      results.push({ type: 'rank_drop', msg: `重伤导致根基受损，境界跌落至${p.rank}转！` });
+    } else {
+      results.push({ type: 'severe_injury', msg: '伤势恶化，已濒危死境地！' });
+    }
+  }
+  return results;
+}
+
+// ---------- 世界频道 ----------
+function generateWorldMessage(p) {
+  const tpl = pick(WORLD_CHANNEL_MESSAGES);
+  let text = tpl.text;
+  const type = tpl.type;
+  const name = pick(WORLD_NAMES);
+  const place = pick(WORLD_PLACES);
+  const rank = rng(2, 8);
+  const guPool = GU_DATABASE.filter(g => g.grade >= Math.max(3, Math.min(8, rank-1)));
+  const gu = guPool.length > 0 ? pick(guPool).name : '神秘';
+  text = text.replace('{name}', name).replace('{place}', place).replace('{rank}', rank).replace('{gu}', gu);
+  return { type, text, time: Date.now() };
+}
+function addWorldMessage(p, msg) {
+  p.worldMessages.unshift(msg);
+  if (p.worldMessages.length > 50) p.worldMessages.pop();
+}
+function triggerRandomWorldEvent(p) {
+  if (Math.random() < 0.3) {
+    const msg = generateWorldMessage(p);
+    addWorldMessage(p, msg);
+    return msg;
+  }
+  return null;
 }
 
 // ---------- 蛊虫管理 ----------
@@ -105,6 +195,23 @@ function removeGu(p, id) {
   const i = p.guBag.indexOf(id);
   if (i >= 0) { p.guBag.splice(i, 1); return true; }
   return false;
+}
+function getGuSellPrice(id) {
+  const g = getGuData(id);
+  if (!g) return 0;
+  let price = g.grade * 30;
+  if (g.immortal) price *= 10;
+  return price;
+}
+function sellGu(p, id) {
+  if (!p.guBag.includes(id)) return '背包中无此蛊虫';
+  if (p.equippedGu.includes(id)) return '空窍中的蛊虫不可出售，请先卸下';
+  const g = getGuData(id);
+  const price = getGuSellPrice(id);
+  removeGu(p, id);
+  p.primeval += price;
+  log(p, `出售了 ${g.name}，获得 ${price} 元石`);
+  return `出售 ${g.name}，获得 ${price} 元石`;
 }
 function equipGu(p, id) {
   const aper = APERTURE_LEVELS[p.apertureLv - 1];
@@ -159,13 +266,19 @@ function unequipItem(p, slot) {
 
 // ---------- 物品 ----------
 function useItem(p, id) {
+  if (!p.items) p.items = {};
   if ((p.items[id]||0) <= 0) return '数量不足';
   p.items[id]--;
-  if (id === 'hp_potion') { const h = Math.min(300, p.maxHp - p.hp); p.hp += 300; if (p.hp > p.maxHp) p.hp = p.maxHp; return `回复气血 ${Math.min(300,Math.max(0,h))}`; }
-  if (id === 'mp_potion') { const m = Math.min(200, p.maxMp - p.mp); p.mp += 200; if (p.mp > p.maxMp) p.mp = p.maxMp; return `回复真元 ${Math.min(200,Math.max(0,m))}`; }
-  if (id === 'exp_pill')  { p.exp += 200; return '获得修为 200'; }
-  if (id === 'big_hp_potion') { const h = Math.min(2000, p.maxHp - p.hp); p.hp += 2000; if (p.hp > p.maxHp) p.hp = p.maxHp; return `回复气血 ${Math.min(2000,Math.max(0,h))}`; }
-  if (id === 'big_mp_potion') { const m = Math.min(1500, p.maxMp - p.mp); p.mp += 1500; if (p.mp > p.maxMp) p.mp = p.maxMp; return `回复真元 ${Math.min(1500,Math.max(0,m))}`; }
+  if (id === 'hp_potion') { const old = p.hp; p.hp = Math.min(p.maxHp, p.hp + 300); return `回复气血 ${Math.floor(p.hp - old)}`; }
+  if (id === 'mp_potion') { const old = p.mp; p.mp = Math.min(p.maxMp, p.mp + 200); return `回复真元 ${Math.floor(p.mp - old)}`; }
+  if (id === 'exp_pill')  { p.exp += 100; return '获得修为 100'; }
+  if (id === 'big_hp_potion') { const old = p.hp; p.hp = Math.min(p.maxHp, p.hp + 2000); return `回复气血 ${Math.floor(p.hp - old)}`; }
+  if (id === 'big_mp_potion') { const old = p.mp; p.mp = Math.min(p.maxMp, p.mp + 1500); return `回复真元 ${Math.floor(p.mp - old)}`; }
+  if (id === 'healing_pill') {
+    const old = p.injury;
+    healInjury(p, 30);
+    return `疗伤丹：伤势减轻 ${Math.floor(old - p.injury)} 点（${getHealthState(p).name}）`;
+  }
   if (id === 'aperture_pill') {
     if (p.apertureLv >= 9) return '空窍已至混沌窍，无法再升';
     // 50% 成功率，仙蛊加成
@@ -255,8 +368,16 @@ function battle(p, enemyId, opts={}) {
   p.mp = pMp;
   p.hp = pHp > 0 ? pHp : 1;
   const result = eHp <= 0 ? 'win' : 'lose';
+  // 战斗后结算伤势
+  const dmgTaken = p.maxHp - pHp;
+  if (dmgTaken > 0) {
+    const injuryAmount = Math.min(25, Math.floor(dmgTaken / p.maxHp * 20));
+    addInjury(p, injuryAmount);
+    if (injuryAmount > 0) logs.push(`【伤势】战斗中受创，伤势+${injuryAmount}（${getHealthState(p).name}）`);
+  }
   if (result === 'win') {
-    p.exp += eTpl.exp;
+    const expGain = Math.floor(eTpl.exp * 0.6);
+    p.exp += expGain;
     p.primeval += eTpl.primeval;
     p.stats.kills++;
     if (p.stats.kills >= 100) gainAchievement(p,'kill_thousand');
@@ -269,12 +390,21 @@ function battle(p, enemyId, opts={}) {
       if (eTpl.id === 'boss_blood_demon') gainAchievement(p,'blood_demon_kill');
       if (eTpl.id === 'boss_heaven') gainAchievement(p,'heaven_defy');
     }
-    log(p, `击败 ${eTpl.name}，获修为${eTpl.exp}、元石${eTpl.primeval}`);
-    logs.push(`【胜利】修为+${eTpl.exp} 元石+${eTpl.primeval}`);
+    log(p, `击败 ${eTpl.name}，获修为${expGain}、元石${eTpl.primeval}`);
+    logs.push(`【胜利】修为+${expGain} 元石+${eTpl.primeval}`);
+    // 胜利后轻微恢复
+    healInjury(p, 3);
   } else {
     p.hp = 1;
-    logs.push(`【失败】你被击败，侥幸留得一命（HP=1）`);
+    addInjury(p, 15);
+    logs.push(`【失败】你被击败，侥幸留得一命（HP=1，伤势+15）`);
+    // 检查重伤后果
+    const cons = checkInjuryConsequences(p);
+    for (const c of cons) logs.push(`【${c.type === 'rank_drop' ? '境界跌落' : c.type === 'death' ? '陨落' : '重伤'}】${c.msg}`);
   }
+  // 触发世界频道事件
+  const wm = triggerRandomWorldEvent(p);
+  if (wm) logs.push(`【世界】${wm.text}`);
   return { logs, result, rounds: round, enemyBoss: !!eTpl.boss };
 }
 
@@ -365,11 +495,12 @@ function runDungeon(p, dungeonId) {
     if (r.result !== 'win') { allOk = false; break; }
   }
   if (allOk) {
-    p.exp += d.rewards.exp;
+    const expGain = Math.floor(d.rewards.exp * 0.6);
+    p.exp += expGain;
     p.primeval += d.rewards.primeval;
     p.stats.dungeonClears++;
     if (p.stats.dungeonClears >= 5) gainAchievement(p,'dungeon_master');
-    logs.push(`【副本通关】修为+${d.rewards.exp} 元石+${d.rewards.primeval}`);
+    logs.push(`【副本通关】修为+${expGain} 元石+${d.rewards.primeval}`);
     // 奖励曲线：BOSS副本必掉+高品质；普通副本按概率
     const dropChance = d.boss ? 1.0 : (d.rewards.itemChance || 0.3);
     if (Math.random() < dropChance) {
@@ -448,6 +579,87 @@ function sellItem(p, type, id) {
   }
   p.primeval += price;
   return `售出，得元石 ${price}`;
+}
+
+// ---------- 随机事件系统 ----------
+function getRandomEvent(p) {
+  const pool = RANDOM_EVENTS.filter(e => p.rank >= e.minRank && p.rank <= e.maxRank);
+  if (pool.length === 0) return null;
+  const totalWeight = pool.reduce((s, e) => s + (e.weight || 1), 0);
+  let r = Math.random() * totalWeight;
+  for (const e of pool) {
+    r -= (e.weight || 1);
+    if (r <= 0) return e;
+  }
+  return pool[pool.length - 1];
+}
+
+function applyEventReward(p, reward) {
+  const logs = [];
+  if (!reward) return logs;
+  if (reward.exp) { const e = Math.floor(reward.exp * 0.5); p.exp += e; logs.push(`修为+${e}`); }
+  if (reward.primeval) { p.primeval += reward.primeval; logs.push(`元石+${reward.primeval}`);
+    if (p.primeval >= 10000) gainAchievement(p, 'rich_man');
+    if (p.primeval >= 100000) gainAchievement(p, 'rich_man_2'); }
+  if (reward.hpFull) { p.hp = p.maxHp; logs.push('气血恢复满'); }
+  if (reward.mpFull) { p.mp = p.maxMp; logs.push('真元恢复满'); }
+  if (reward.healInjury) { healInjury(p, reward.healInjury); logs.push(`伤势-${reward.healInjury}`); }
+  if (reward.addInjury) { addInjury(p, reward.addInjury); logs.push(`伤势+${reward.addInjury}（${getHealthState(p).name}）`); }
+  if (reward.items) {
+    for (const [k, v] of Object.entries(reward.items)) {
+      p.items[k] = (p.items[k] || 0) + v;
+      const shopItem = SHOP_ITEMS.find(s => s.id === k);
+      const name = shopItem?.name || k;
+      logs.push(`获得${name} ×${v}`);
+    }
+  }
+  if (reward.gu) {
+    let guId = reward.gu;
+    if (reward.gu === 'random_low') {
+      const pool = GU_DATABASE.filter(g => g.grade <= 3 && !g.immortal);
+      guId = pick(pool).id;
+    } else if (reward.gu === 'random_mid') {
+      const pool = GU_DATABASE.filter(g => g.grade >= 3 && g.grade <= 5 && !g.immortal);
+      guId = pick(pool).id;
+    } else if (reward.gu === 'random_high') {
+      const pool = GU_DATABASE.filter(g => g.grade >= 5 && g.grade <= 7);
+      guId = pick(pool).id;
+    }
+    addGu(p, guId);
+    logs.push(`获得蛊虫：${getGuData(guId).name}`);
+  }
+  if (reward.equip) {
+    let eqId = reward.equip;
+    if (reward.equip === 'random_low') {
+      const pool = EQUIP_DATABASE.filter(e => e.grade <= 2);
+      eqId = pick(pool).id;
+    } else if (reward.equip === 'random_mid') {
+      const pool = EQUIP_DATABASE.filter(e => e.grade >= 2 && e.grade <= 4);
+      eqId = pick(pool).id;
+    } else if (reward.equip === 'random_high') {
+      const pool = EQUIP_DATABASE.filter(e => e.grade >= 4 && e.grade <= 6);
+      eqId = pick(pool).id;
+    }
+    addEquip(p, eqId);
+    logs.push(`获得装备：${getEquipData(eqId).name}`);
+  }
+  if (reward.apertureChance && p.apertureLv < 9) {
+    if (Math.random() < reward.apertureChance) {
+      p.apertureLv++;
+      recalcStats(p);
+      const an = APERTURE_LEVELS[p.apertureLv - 1].name;
+      logs.push(`空窍提升至 ${p.apertureLv}级·${an}`);
+      if (p.apertureLv >= 5) gainAchievement(p, 'aperture_5');
+    }
+  }
+  if (reward.flag) { p.flags[reward.flag] = true; }
+  if (reward.atkBuff) {
+    p.tempAtk = (p.tempAtk || 0) + reward.atkBuff;
+    p.tempAtkRounds = reward.rounds || 3;
+    logs.push(`攻击临时+${reward.atkBuff}（${p.tempAtkRounds}次战斗）`);
+  }
+  recalcStats(p);
+  return logs;
 }
 
 // ---------- 成就 ----------

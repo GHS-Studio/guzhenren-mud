@@ -21,7 +21,7 @@
       <button class="btn" id="continue-btn" onclick="UI.continueGame()" disabled>继续游戏</button>
       <button class="btn" onclick="UI.showAbout()">关于</button>
     </div>
-    <div class="title-footer">基于《蛊真人》世界观 · 仅供娱乐</div>
+    <div class="title-footer">v1.3.3 · 基于《蛊真人》世界观 · 仅供娱乐</div>
   </div>
 
   <!-- 姓名输入 -->
@@ -66,6 +66,7 @@
         <span>速 <b id="s-spd">10</b></span>
         <span>暴 <b id="s-crit">5</b>%</span>
         <span>闪 <b id="s-dodge">5</b>%</span>
+        <span id="s-health" style="color:var(--jade);">康健</span>
         <span class="s-stone">元石 <b id="s-stone">50</b></span>
       </div>
     </div>
@@ -82,13 +83,15 @@
 
     <!-- 功能菜单 -->
     <div id="menu-bar">
-      <button class="menu-btn" onclick="UI.openPanel('gu')">蛊虫</button>
-      <button class="menu-btn" onclick="UI.openPanel('equip')">装备</button>
+      <button class="menu-btn" onclick="UI.openPanel('bag')">背包</button>
+      <button class="menu-btn" onclick="UI.openPanel('aperture')">空窍</button>
+      <button class="menu-btn" onclick="UI.openPanel('market')">蛊市</button>
       <button class="menu-btn" onclick="UI.openPanel('fusion')">融合</button>
       <button class="menu-btn" onclick="UI.openPanel('killmove')">杀招</button>
       <button class="menu-btn" onclick="UI.openPanel('dungeon')">副本</button>
       <button class="menu-btn" onclick="UI.openPanel('blessing')">福地</button>
       <button class="menu-btn" onclick="UI.openPanel('shop')">商店</button>
+      <button class="menu-btn" onclick="UI.openPanel('world')">世界</button>
       <button class="menu-btn" onclick="UI.openPanel('achieve')">成就</button>
       <button class="menu-btn" onclick="UI.openPanel('menu')">菜单</button>
     </div>
@@ -114,6 +117,50 @@
       </div>
       <div id="battle-log" class="battle-log"></div>
       <div id="battle-actions" class="battle-actions"></div>
+    </div>
+  </div>
+
+  <!-- 免责声明弹窗 -->
+  <div id="disclaimer-overlay" class="overlay hidden">
+    <div class="popup disclaimer-popup">
+      <div class="panel-head">
+        <h2>免责声明</h2>
+      </div>
+      <div class="panel-body disclaimer-body">
+        <h3>⚠ 游戏须知</h3>
+        <p class="warn">本游戏为同人非商业作品，仅供学习交流与娱乐使用。</p>
+        <p>本游戏基于小说《蛊真人》世界观创作，所有设定、人名、地名等元素的相关权利归原作者所有。</p>
+        <p>游戏内容纯属虚构，请勿模仿游戏中的任何行为。如有任何不适，请立即停止游戏。</p>
+
+        <h3>📜 开源声明</h3>
+        <div class="opensource">
+          <p>本项目采用 <span class="license-name">MIT 开源协议</span> 发布。</p>
+          <p>源代码仓库：<br>github.com/ccccshark/guzhenren-mud</p>
+          <p style="margin-top:6px;font-size:12px;">
+            Permission is hereby granted, free of charge, to any person obtaining a copy
+            of this software and associated documentation files (the "Software"), to deal
+            in the Software without restriction, including without limitation the rights
+            to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+            copies of the Software.
+          </p>
+        </div>
+
+        <h3>🎮 关于游戏</h3>
+        <p>《蛊真人·修仙模拟器》是一款文字 MUD 风格的修仙养成游戏。</p>
+        <p>· 九转修为体系，从零开始的蛊道之路<br>
+           · 百余种蛊虫、装备、杀招自由搭配<br>
+           · 多分支剧情与多种结局<br>
+           · 自动存档，随时随地</p>
+
+        <label class="disclaimer-checkbox">
+          <input type="checkbox" id="disclaimer-agree">
+          我已阅读并同意以上声明
+        </label>
+      </div>
+      <div class="disclaimer-actions">
+        <button class="btn" onclick="UI.disclaimerDecline()">拒绝</button>
+        <button class="btn primary" id="disclaimer-confirm-btn" onclick="UI.disclaimerConfirm()" disabled>进入游戏</button>
+      </div>
     </div>
   </div>
 </div>

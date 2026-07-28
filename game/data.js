@@ -2,15 +2,74 @@
 
 // 修为境界（1-9转）
 const REALMS = [
-  { rank: 1, name: '初境', cap: 100,    baseHp: 100,  baseMp: 50,   desc: '初窥蛊道，开辟空窍' },
-  { rank: 2, name: '中境', cap: 500,    baseHp: 300,  baseMp: 150,  desc: '蛊力渐丰，可御蛊虫' },
-  { rank: 3, name: '上境', cap: 2000,   baseHp: 800,  baseMp: 400,  desc: '一方之雄，可入江湖' },
-  { rank: 4, name: '极境', cap: 8000,   baseHp: 2500, baseMp: 1200, desc: '宗门长老之资' },
-  { rank: 5, name: '蛮荒', cap: 30000,  baseHp: 8000, baseMp: 4000, desc: '蛮荒称王，威震一方' },
-  { rank: 6, name: '尊者', cap: 120000, baseHp: 25000,baseMp: 12000,desc: '尊者之名，天下传扬' },
-  { rank: 7, name: '圣人', cap: 500000, baseHp: 80000,baseMp: 40000,desc: '圣人出世，乱世将定' },
-  { rank: 8, name: '大圣', cap: 2000000,baseHp: 250000,baseMp:120000,desc:'大圣临凡，天地变色' },
-  { rank: 9, name: '天尊', cap: 9999999,baseHp: 999999,baseMp: 999999,desc:'九转天尊，蛊道之巅' }
+  { rank: 1, name: '初境', cap: 200,    baseHp: 100,  baseMp: 50,   desc: '初窥蛊道，开辟空窍' },
+  { rank: 2, name: '中境', cap: 1200,    baseHp: 300,  baseMp: 150,  desc: '蛊力渐丰，可御蛊虫' },
+  { rank: 3, name: '上境', cap: 6000,   baseHp: 800,  baseMp: 400,  desc: '一方之雄，可入江湖' },
+  { rank: 4, name: '极境', cap: 25000,   baseHp: 2500, baseMp: 1200, desc: '宗门长老之资' },
+  { rank: 5, name: '蛮荒', cap: 100000,  baseHp: 8000, baseMp: 4000, desc: '蛮荒称王，威震一方' },
+  { rank: 6, name: '尊者', cap: 400000, baseHp: 25000,baseMp: 12000,desc: '尊者之名，天下传扬' },
+  { rank: 7, name: '圣人', cap: 1500000, baseHp: 80000,baseMp: 40000,desc: '圣人出世，乱世将定' },
+  { rank: 8, name: '大圣', cap: 6000000,baseHp: 250000,baseMp:120000,desc:'大圣临凡，天地变色' },
+  { rank: 9, name: '天尊', cap: 20000000,baseHp: 999999,baseMp: 999999,desc:'九转天尊，蛊道之巅' }
+];
+
+// 健康状态
+const HEALTH_STATES = [
+  { level: 0, name: '康健', atkMod: 1.0, defMod: 1.0, spdMod: 1.0, desc: '身体康健，状态极佳' },
+  { level: 1, name: '轻伤', atkMod: 0.95, defMod: 0.95, spdMod: 0.98, desc: '轻微伤势，影响不大' },
+  { level: 2, name: '负伤', atkMod: 0.85, defMod: 0.85, spdMod: 0.92, desc: '身负伤势，战力下降' },
+  { level: 3, name: '重伤', atkMod: 0.65, defMod: 0.65, spdMod: 0.8, desc: '伤势沉重，战力大减' },
+  { level: 4, name: '濒危', atkMod: 0.4, defMod: 0.4, spdMod: 0.6, desc: '命悬一线，随时可能陨落' }
+];
+
+// 世界频道消息类型
+const WORLD_CHANNEL_TYPES = {
+  EVENT: { color: 'var(--cyan)', icon: '◆' },
+  FALL: { color: 'var(--blood)', icon: '☠' },
+  GU_REFRESH: { color: 'var(--gold)', icon: '★' },
+  CHARACTER: { color: 'var(--purple)', icon: '✦' },
+  BLESSING: { color: 'var(--jade)', icon: '❖' },
+  REGION: { color: 'var(--orange)', icon: '◈' }
+};
+
+// 世界频道消息模板
+const WORLD_CHANNEL_MESSAGES = [
+  { type: 'EVENT', text: '传闻南疆十万大山深处，出现了上古蛊师遗迹...' },
+  { type: 'EVENT', text: '北原草原上，一群马匪洗劫了商队，手段残忍。' },
+  { type: 'EVENT', text: '东海深处传来阵阵雷鸣，似有异人渡劫。' },
+  { type: 'EVENT', text: '中州蛊师大会即将召开，各方势力蠢蠢欲动。' },
+  { type: 'EVENT', text: '西漠黄沙之下，似乎埋藏着某个古老的传承。' },
+  { type: 'FALL', text: '【惊闻】{name}在{place}遭遇强敌，不幸陨落！' },
+  { type: 'FALL', text: '【噩耗】一代蛊师{name}走火入魔，蛊力反噬而亡。' },
+  { type: 'FALL', text: '【讣告】{name}在探索秘境时身死道消，令人唏嘘。' },
+  { type: 'GU_REFRESH', text: '【仙蛊出世】天地异象！{gu}蛊于{place}现世，引各方争夺！' },
+  { type: 'GU_REFRESH', text: '【异蛊出世】蛮荒深处发现罕见{gu}蛊，价值连城。' },
+  { type: 'CHARACTER', text: '【天骄崛起】{name}横空出世，短短数载便已{rank}转修为！' },
+  { type: 'CHARACTER', text: '【隐士高人】传闻{place}隐居着一位{rank}转老怪。' },
+  { type: 'CHARACTER', text: '【魔道巨擘】魔道巨枭{name}重出江湖，血雨腥风将至。' },
+  { type: 'BLESSING', text: '【福地异动】{place}福地即将开启，有缘者可入内探寻。' },
+  { type: 'BLESSING', text: '【秘境开启】上古{gu}蛊仙洞府重现人间，机缘与凶险并存。' },
+  { type: 'REGION', text: '【区域事件】{place}爆发兽潮，众多蛊师前往猎杀。' },
+  { type: 'REGION', text: '【区域事件】{place}出现天地灵气潮汐，修炼效率大增。' },
+  { type: 'REGION', text: '【区域事件】{place}商路开通，来往商队带来稀有物资。' }
+];
+
+// 随机名字池（世界频道NPC）
+const WORLD_NAMES = [
+  '方源','凤九歌','红莲魔尊','盗天魔尊','巨阳仙尊','星宿仙尊',
+  '幽魂魔尊','无极魔尊','乐土仙尊','元莲仙尊','狂蛮魔尊','冥皇',
+  '雪胡老祖','冰塞川','常山阴','洪易','厉煌','秦百胜',
+  '凤金煌','白凝冰','商心慈','陈衣','影无邪','黑楼兰',
+  '太白云生','仙鹤门','万龙坞','灵缘斋','血道宗','毒鼎门'
+];
+
+// 随机地名池
+const WORLD_PLACES = [
+  '青茅山','古月山寨','商家城','三北草原','王庭福地',
+  '南疆十万大山','北原','中州','东海','西漠',
+  '琅琊福地','落魄谷','生死门','光阴长河','气海',
+  '血海天','白骨山','毒鳄潭','火云山','风雷峡',
+  '冰魄窟','金乌崖','木魅林','土皇殿','水龙宫'
 ];
 
 // 空窍等级（决定蛊虫容量与可装品级）
@@ -133,7 +192,95 @@ const GU_DATABASE = [
     effects:{ atk:3000, def:3000, hp:60000, mpRegen:200 }, immortal:true },
   // === 8转仙蛊补充 ===
   { id:'sword_intent',name:'剑意仙蛊',grade:8, type:'金', desc:'万剑归宗，剑道通神',
-    effects:{ atk:12000, crit:70, ignoreDef:30 }, immortal:true }
+    effects:{ atk:12000, crit:70, ignoreDef:30 }, immortal:true },
+  // ====== 第二批蛊虫扩充 ======
+  // === 1转新增 ===
+  { id:'stone_skin',   name:'石皮蛊',   grade:1, type:'土', desc:'皮肤粗糙如石，微增防御',
+    effects:{ def:4 } },
+  { id:'swift_rabbit', name:'兔跃蛊',   grade:1, type:'兽', desc:'身轻如兔，身法微增',
+    effects:{ spd:5, dodge:3 } },
+  { id:'vital_sap',    name:'生机蛊',   grade:1, type:'木', desc:'生命精气，微增气血',
+    effects:{ hp:40, hpRegen:1 } },
+  { id:'shadow_moth',  name:'影蛾蛊',   grade:1, type:'暗', desc:'融入阴影，难被察觉',
+    effects:{ dodge:5 } },
+  { id:'gold_powder',  name:'金粉蛊',   grade:1, type:'金', desc:'金粉护体，略增锐气',
+    effects:{ atk:3, def:3 } },
+  // === 2转新增 ===
+  { id:'blood_leech',  name:'血蛭蛊',   grade:2, type:'血', desc:'吸血蛭虫，伤敌补己',
+    effects:{ atk:10, lifesteal:5 } },
+  { id:'frost_spider', name:'冰蛛蛊',   grade:2, type:'水', desc:'寒冰蛛丝，缓敌行动',
+    effects:{ atk:8, freeze:5 } },
+  { id:'wood_vine',    name:'青藤蛊',   grade:2, type:'木', desc:'青藤缠绕，束缚敌人',
+    effects:{ def:18, hp:40 } },
+  { id:'flame_moth',   name:'火蛾蛊',   grade:2, type:'火', desc:'烈焰飞蛾，灼烧敌人',
+    effects:{ atk:15, burn:5 } },
+  { id:'thunder_fish', name:'雷鱼蛊',   grade:2, type:'雷', desc:'电浆游鱼，麻痹之效',
+    effects:{ atk:12, spd:8 } },
+  { id:'wind_feather', name:'风羽蛊',   grade:2, type:'风', desc:'风之羽，身轻如燕',
+    effects:{ spd:12, dodge:6 } },
+  // === 3转新增 ===
+  { id:'three_poison', name:'三毒蛊',   grade:3, type:'毒', desc:'三合一剧毒，侵蚀力强',
+    effects:{ atk:45, poison:15 } },
+  { id:'golden_silkworm',name:'金蚕蛊', grade:3, type:'金', desc:'金蚕脱壳，攻防兼备',
+    effects:{ atk:50, def:50 } },
+  { id:'jade_beetle',  name:'玉甲虫',   grade:3, type:'木', desc:'玉甲护身，防御惊人',
+    effects:{ def:65, hp:300 } },
+  { id:'water_spirit', name:'水灵蛊',   grade:3, type:'水', desc:'水之精灵，回复真元',
+    effects:{ mpRegen:20, hpRegen:15 } },
+  { id:'moon_wolf',    name:'月狼蛊',   grade:3, type:'兽', desc:'月下苍狼，暴击凶猛',
+    effects:{ atk:60, crit:12 } },
+  { id:'earth_bear',   name:'土熊蛊',   grade:3, type:'土', desc:'厚土巨熊，气血磅礴',
+    effects:{ hp:500, def:45 } },
+  { id:'flame_tiger',  name:'火虎蛊',   grade:3, type:'火', desc:'烈焰猛虎，焚灭一切',
+    effects:{ atk:75, burn:12 } },
+  // === 4转新增 ===
+  { id:'void_shadow',  name:'虚空影蛊', grade:4, type:'暗', desc:'虚空之影，神出鬼没',
+    effects:{ dodge:45, crit:25, atk:100 } },
+  { id:'nine_ghost',   name:'九鬼蛊',   grade:4, type:'暗', desc:'九鬼噬魂，攻击凌厉',
+    effects:{ atk:200, lifesteal:8 } },
+  { id:'phoenix_feather',name:'凤翎蛊', grade:4, type:'火', desc:'凤凰遗翎，浴火重生',
+    effects:{ atk:150, hpRegen:25, burn:20 } },
+  { id:'black_tortoise',name:'玄龟蛊', grade:4, type:'水', desc:'玄龟镇海，防御无双',
+    effects:{ def:250, hp:2000 } },
+  { id:'green_dragon', name:'青龙蛊',   grade:4, type:'木', desc:'东方青龙，生机盎然',
+    effects:{ atk:140, hpRegen:35, def:100 } },
+  { id:'white_tiger',  name:'白虎蛊',   grade:4, type:'金', desc:'西方白虎，杀伐果断',
+    effects:{ atk:220, crit:20 } },
+  { id:'vermilion_bird',name:'朱雀蛊',  grade:4, type:'火', desc:'南方朱雀，烈焰焚天',
+    effects:{ atk:180, burn:30, spd:50 } },
+  // === 5转新增 ===
+  { id:'white_bone',   name:'白骨蛊',   grade:5, type:'暗', desc:'白骨森森，死气冲天',
+    effects:{ atk:380, poison:40 } },
+  { id:'blood_demon',  name:'血魔蛊',   grade:5, type:'血', desc:'血之魔道，以战养战',
+    effects:{ atk:450, lifesteal:25, hp:2000 } },
+  { id:'thunder_god',  name:'雷神蛊',   grade:5, type:'雷', desc:'雷神之怒，万雷齐发',
+    effects:{ atk:500, combo:25, spd:80 } },
+  { id:'ice_soul',     name:'冰魂蛊',   grade:5, type:'水', desc:'冰魄寒魂，冻结灵魂',
+    effects:{ atk:380, freeze:35, def:500 } },
+  { id:'golden_crow',  name:'金乌蛊',   grade:5, type:'火', desc:'金乌展翅，十日横空',
+    effects:{ atk:550, burn:40 } },
+  { id:'star_cloud',   name:'星云蛊',   grade:5, type:'光', desc:'星辰之力，洞察本源',
+    effects:{ atk:400, crit:35, dodge:25 } },
+  // === 6转仙蛊新增 ===
+  { id:'thunder_immortal',name:'雷仙蛊',grade:6, type:'雷', desc:'九天雷仙，天劫之力',
+    effects:{ atk:1800, spd:300, combo:40 }, immortal:true },
+  { id:'wood_immortal',name:'木仙蛊',   grade:6, type:'木', desc:'长生木仙，不死之身',
+    effects:{ atk:800, hp:30000, hpRegen:200 }, immortal:true },
+  { id:'blood_immortal',name:'血仙蛊', grade:6, type:'血', desc:'血道仙尊，血海无涯',
+    effects:{ atk:1600, lifesteal:40, hp:20000 }, immortal:true },
+  // === 7转仙蛊新增 ===
+  { id:'void_immortal',name:'虚空仙蛊',grade:7, type:'暗', desc:'虚空大道，隐匿无形',
+    effects:{ atk:3800, dodge:50, crit:55 }, immortal:true },
+  { id:'time_puppet',  name:'时傀仙蛊',grade:7, type:'蛊道', desc:'时间傀儡，操控光阴',
+    effects:{ atk:3200, spd:500, hp:70000 }, immortal:true },
+  // === 8转仙蛊新增 ===
+  { id:'reincarnation',name:'轮回仙蛊',grade:8, type:'暗', desc:'六道轮回，生死轮转',
+    effects:{ atk:9000, lifesteal:50, hp:200000 }, immortal:true },
+  { id:'dao_mark',     name:'道痕仙蛊',grade:8, type:'蛊道', desc:'万道归痕，大道至简',
+    effects:{ atk:8000, def:5000, crit:65 }, immortal:true },
+  // === 9转仙蛊新增 ===
+  { id:'primal_chaos', name:'混沌仙蛊',grade:9, type:'蛊道', desc:'混沌初开，万物之始',
+    effects:{ atk:40000, def:25000, hp:400000 }, immortal:true },
 ];
 
 // 装备数据库
@@ -223,7 +370,20 @@ const KILLING_MOVES = [
     cost:800, power:15000, desc:'剑意仙蛊驱动万剑，斩尽虚空', immortal:true },
   { id:'five_element_domain', name:'五行领域', requires:['five_element','earth_dragon','wind_god','immortal_fire','immortal_ice'],
     cost:1500, power:35000, desc:'五行相生相克，化作至高领域', immortal:true,
-    buff:{def:5000, atk:5000, rounds:5} }
+    buff:{def:5000, atk:5000, rounds:5} },
+  // ====== 第二批杀招 ======
+  { id:'four_symbols',  name:'四象齐聚', requires:['white_tiger','green_dragon','vermilion_bird','black_tortoise'],
+    cost:400, power:2000, desc:'四象齐聚，四方圣兽之力', buff:{atk:500, def:500, rounds:5} },
+  { id:'blood_sea',    name:'血海无涯', requires:['blood_demon','blood_sword','blood_immortal'],
+    cost:600, power:8000, desc:'血海翻腾，血道至高杀招', immortal:true, lifesteal:true },
+  { id:'thunder_hell', name:'雷神降世', requires:['thunder_god','thunder_immortal','lightning_bolt'],
+    cost:500, power:6000, desc:'九天雷仙降世，万雷齐发', immortal:true, combo:5 },
+  { id:'void_assassin',name:'虚空刺杀', requires:['void_shadow','void_immortal','shadow_step'],
+    cost:450, power:7000, desc:'虚空潜行，一击必杀', immortal:true, crit:true },
+  { id:'reincarnation_fist',name:'轮回之拳',requires:['reincarnation','blood_immortal','dao_mark'],
+    cost:2000, power:25000, desc:'轮回之力，生死一瞬', immortal:true },
+  { id:'chaos_open',   name:'混沌初开', requires:['primal_chaos','destiny_star','dao_mark'],
+    cost:3000, power:60000, desc:'混沌开天辟地，万物归一', immortal:true }
 ];
 
 // 蛊虫融合配方（输入 → 输出）
@@ -268,7 +428,88 @@ const FUSION_RECIPES = [
   { inputs:['shadow_step','poison_king'],output:'soul_chain',   cost:40000,
     desc:'暗影毒王凝锁魂' },
   { inputs:['moon_pupil','iron_fist'],  output:'sword_intent',  cost:40000,
-    desc:'月瞳铁拳铸剑意' }
+    desc:'月瞳铁拳铸剑意' },
+  // ====== 第二批融合配方 ======
+  // 1转互融
+  { inputs:['stone_skin','jade_skin'],   output:'iron_skin',     cost:250,
+    desc:'石皮玉皮凝铁皮' },
+  { inputs:['swift_rabbit','wind_walk'], output:'wind_feather',  cost:200,
+    desc:'兔跃风行化风羽' },
+  { inputs:['vital_sap','jade_skin'],    output:'thorn_grass',   cost:180,
+    desc:'生机玉皮生荆棘' },
+  { inputs:['shadow_moth','moonlight'],  output:'shadow_step',   cost:2000,
+    desc:'影蛾月光化暗影' },
+  { inputs:['gold_powder','iron_bone'],  output:'golden_silkworm',cost:800,
+    desc:'金粉铁骨化金蚕' },
+  // 2→3转
+  { inputs:['blood_leech','poison_fog'], output:'three_poison',  cost:600,
+    desc:'血蛭毒雾融三毒' },
+  { inputs:['frost_spider','ice_blade'], output:'ice_soul',      cost:10000,
+    desc:'冰蛛冰刃凝冰魂' },
+  { inputs:['wood_vine','jade_skin'],    output:'jade_beetle',   cost:700,
+    desc:'青藤玉皮化玉甲' },
+  { inputs:['flame_moth','torch'],       output:'flame_tiger',   cost:800,
+    desc:'火蛾火把化火虎' },
+  { inputs:['thunder_fish','thunder_wing'],output:'lightning_bolt',cost:600,
+    desc:'雷鱼雷翼化闪电' },
+  { inputs:['wind_feather','wind_walk'], output:'thunder_wing',  cost:700,
+    desc:'风羽风行凝雷翼' },
+  // 3→4转
+  { inputs:['moon_wolf','beast_king'],   output:'white_tiger',   cost:5000,
+    desc:'月狼兽王化白虎' },
+  { inputs:['earth_bear','sand_armor'],  output:'black_tortoise',cost:4500,
+    desc:'土熊沙甲化玄龟' },
+  { inputs:['flame_tiger','fireball'],   output:'phoenix_feather',cost:5500,
+    desc:'火虎烈焰凝凤翎' },
+  { inputs:['water_spirit','jade_lotus'],output:'green_dragon',  cost:4000,
+    desc:'水灵玉莲化青龙' },
+  { inputs:['flame_tiger','phoenix_feather'],output:'vermilion_bird',cost:6000,
+    desc:'火虎凤翎化朱雀' },
+  { inputs:['shadow_step','shadow_moth'],output:'void_shadow',   cost:3500,
+    desc:'暗影影蛾化虚空' },
+  { inputs:['poison_king','shadow_step'],output:'nine_ghost',    cost:4500,
+    desc:'毒王暗影化九鬼' },
+  { inputs:['golden_silkworm','iron_fist'],output:'iron_skin',    cost:500,
+    desc:'金蚕铁拳化铁皮' },
+  // 4→5转
+  { inputs:['nine_ghost','shadow_step'], output:'white_bone',    cost:12000,
+    desc:'九鬼暗影化白骨' },
+  { inputs:['blood_sword','dragon_blood'],output:'blood_demon',  cost:15000,
+    desc:'血剑龙血化血魔' },
+  { inputs:['thunder_wing','lightning_bolt'],output:'thunder_god',cost:12000,
+    desc:'雷翼闪电化雷神' },
+  { inputs:['ice_soul','ice_blade'],     output:'immortal_ice',  cost:18000,
+    desc:'冰魂冰刃凝玄冰' },
+  { inputs:['flame_king','vermilion_bird'],output:'golden_crow', cost:13000,
+    desc:'炎王朱雀化金乌' },
+  { inputs:['eagle_eye','star_cloud'],   output:'moon_pupil',    cost:8000,
+    desc:'鹰眼神星化月瞳' },
+  { inputs:['mirror_image','eagle_eye'], output:'star_cloud',    cost:9000,
+    desc:'镜影鹰眼化星云' },
+  { inputs:['black_tortoise','earth_dragon'],output:'ice_soul',  cost:10000,
+    desc:'玄龟地液化冰魂' },
+  // 5→6转仙蛊
+  { inputs:['thunder_god','storm_gale'], output:'thunder_immortal',cost:30000,
+    desc:'雷神狂风化雷仙' },
+  { inputs:['green_dragon','jade_lotus'],output:'wood_immortal', cost:25000,
+    desc:'青龙玉莲化木仙' },
+  { inputs:['blood_demon','dragon_blood'],output:'blood_immortal',cost:35000,
+    desc:'血魔龙血凝血仙' },
+  // 6→7转仙蛊
+  { inputs:['void_shadow','soul_chain'], output:'void_immortal', cost:80000,
+    desc:'虚空锁魂化虚仙' },
+  { inputs:['spring_autumn','five_element'],output:'time_puppet',cost:90000,
+    desc:'春秋五行化时傀' },
+  // 7→8转仙蛊
+  { inputs:['soul_chain','blood_immortal'],output:'reincarnation',cost:150000,
+    desc:'锁魂血仙化轮回' },
+  { inputs:['five_element','wisdom_domain'],output:'dao_mark',   cost:160000,
+    desc:'五行智慧化道痕' },
+  // 8→9转仙蛊
+  { inputs:['dao_mark','reincarnation'], output:'primal_chaos',  cost:500000,
+    desc:'道痕轮回化混沌' },
+  { inputs:['destiny_star','sword_intent'],output:'primal_chaos', cost:500000,
+    desc:'命运剑意归混沌' }
 ];
 
 // 副本
@@ -371,7 +612,20 @@ const SHOP_ITEMS = [
   { id:'exp_pill',    type:'item',  price:200,name:'培元丹',  desc:'获得200修为' },
   { id:'big_hp_potion',type:'item', price:150,name:'大还丹',  desc:'回复2000气血' },
   { id:'big_mp_potion',type:'item', price:180,name:'凝元丹',  desc:'回复1500真元' },
-  { id:'aperture_pill',type:'item', price:2000,name:'升窍丹', desc:'尝试提升空窍1级（成功率50%）' }
+  { id:'healing_pill', type:'item', price:200,name:'疗伤丹',  desc:'减轻30点伤势' },
+  { id:'aperture_pill',type:'item', price:2000,name:'升窍丹', desc:'尝试提升空窍1级（成功率50%）' },
+  // ====== 第二批商店蛊虫 ======
+  { id:'stone_skin',   type:'gu',    price:35 },
+  { id:'swift_rabbit', type:'gu',    price:40 },
+  { id:'vital_sap',    type:'gu',    price:45 },
+  { id:'shadow_moth',  type:'gu',    price:55 },
+  { id:'gold_powder',  type:'gu',    price:65 },
+  { id:'blood_leech',  type:'gu',    price:100 },
+  { id:'frost_spider', type:'gu',    price:100 },
+  { id:'wood_vine',    type:'gu',    price:90 },
+  { id:'flame_moth',   type:'gu',    price:110 },
+  { id:'thunder_fish', type:'gu',    price:130 },
+  { id:'wind_feather', type:'gu',    price:120 }
 ];
 
 // 成就
@@ -427,4 +681,127 @@ const ENEMIES = [
     desc:'血海魔尊，以血成海，屠戮百万' },
   { id:'boss_heaven',    name:'天道意志',rank:9, hp:999999,atk:99999,def:50000,exp:999999,primeval:999999, boss:true,
     desc:'天道降世，九转之巅的最终考验' }
+];
+
+// 随机事件（在江湖闯荡时触发）
+// type: combat / treasure / encounter / cultivation / merchant / mystery
+const RANDOM_EVENTS = [
+  // === 战斗类 ===
+  { id:'ambush_bandit', type:'combat', minRank:1, maxRank:3, weight:10,
+    title:'遭遇山贼', scene:'林间小道',
+    text:['你行至林间，忽然数名山贼窜出拦路！', '"此山是我开，此树是我栽！"'],
+    enemy:'fox_thief', reward:{exp:100, primeval:80} },
+  { id:'wild_beast', type:'combat', minRank:1, maxRank:4, weight:12,
+    title:'蛊兽袭击', scene:'荒野',
+    text:['一只蛊兽从草丛中扑出，张牙舞爪！'],
+    enemy:'wolf', reward:{exp:60, primeval:40} },
+  { id:'poison_snake_encounter', type:'combat', minRank:2, maxRank:5, weight:8,
+    title:'毒蛇突袭', scene:'沼泽边',
+    text:['你路过一片沼泽，一条毒蛇蛊兽突然窜出！'],
+    enemy:'poison_snake', reward:{exp:120, primeval:70} },
+  { id:'rogue_cultivator', type:'combat', minRank:3, maxRank:6, weight:6,
+    title:'邪修挑衅', scene:'山道',
+    text:['一名邪气凛然的蛊师拦住去路，"小子，把身上的元石交出来！"'],
+    enemy:'demon_cult', reward:{exp:500, primeval:400} },
+  { id:'blood_ap_beast', type:'combat', minRank:4, maxRank:7, weight:5,
+    title:'血猿出没', scene:'深山老林',
+    text:['密林深处，一只血猿蛊兽咆哮着冲了过来！'],
+    enemy:'blood_ape', reward:{exp:600, primeval:350} },
+  { id:'ghost_encounter', type:'combat', minRank:4, maxRank:7, weight:4,
+    title:'幽魂挡路', scene:'乱葬岗',
+    text:['阴风阵阵，一只幽魂蛊师飘然而出，"生人勿近……"'],
+    enemy:'ghost_general', reward:{exp:800, primeval:600} },
+  { id:'flame_demon', type:'combat', minRank:5, maxRank:8, weight:3,
+    title:'炎魔现身', scene:'火山口',
+    text:['地火喷涌，一只炎魔从岩浆中走出！'],
+    enemy:'flame_lord', reward:{exp:3000, primeval:2000} },
+  { id:'ancient_guardian', type:'combat', minRank:6, maxRank:9, weight:2,
+    title:'仙傀儡', scene:'古迹深处',
+    text:['一只上古仙傀儡苏醒，向你发动攻击！'],
+    enemy:'immortal_guard', reward:{exp:15000, primeval:10000} },
+
+  // === 奇遇/宝物类 ===
+  { id:'find_primeval', type:'treasure', minRank:1, maxRank:9, weight:10,
+    title:'意外收获', scene:'山林',
+    text:['你在一棵老树下发现一个包裹，里面装着一些元石！'],
+    reward:{primeval:200} },
+  { id:'hermit_herb', type:'treasure', minRank:2, maxRank:9, weight:6,
+    title:'灵药出世', scene:'幽谷',
+    text:['你闻到一股异香，寻去发现一株千年灵药！服下后修为大涨。'],
+    reward:{exp:500} },
+  { id:'lost_gu', type:'treasure', minRank:2, maxRank:6, weight:4,
+    title:'捡到蛊虫', scene:'山洞',
+    text:['你在洞中发现一只无主蛊虫，似乎能为你所用。'],
+    reward:{gu:'random_low'} },
+  { id:'ancient_chest', type:'treasure', minRank:3, maxRank:9, weight:3,
+    title:'古宝箱', scene:'废墟',
+    text:['你在废墟中发现一个古旧宝箱，打开后里面竟有一件上古装备！'],
+    reward:{equip:'random_mid'} },
+  { id:'spirit_spring', type:'treasure', minRank:2, maxRank:9, weight:5,
+    title:'灵泉', scene:'山谷',
+    text:['你发现一处灵泉，泉水清澈，饮用后气血真元充盈。'],
+    reward:{hpFull:true, mpFull:true, exp:200} },
+  { id:'celestial_fate', type:'treasure', minRank:5, maxRank:9, weight:1,
+    title:'仙缘降临', scene:'云端',
+    text:['一道仙光降下，你获得了天大机缘！'],
+    reward:{exp:5000, primeval:3000, gu:'random_high'} },
+
+  // === 人物遭遇类 ===
+  { id:'wandering_healer', type:'encounter', minRank:1, maxRank:9, weight:5,
+    title:'游方医者', scene:'小镇',
+    text:['一位游方医者见你气色不佳，赠你几枚丹药。'],
+    reward:{items:{hp_potion:3, mp_potion:2}} },
+  { id:'merchant_caravan', type:'encounter', minRank:2, maxRank:9, weight:4,
+    title:'商队', scene:'官道',
+    text:['你遇到一支商队，商人低价处理一批货物，你买到了便宜货。'],
+    reward:{primeval:100, items:{exp_pill:1}} },
+  { id:'old_swordsman', type:'encounter', minRank:3, maxRank:7, weight:3,
+    title:'老剑修指点', scene:'茶摊',
+    text:['一位落魄老剑修见你根骨不错，指点了你几招。'],
+    reward:{atkBuff:10, rounds:5, exp:300} },
+  { id:'dao_companion', type:'encounter', minRank:4, maxRank:8, weight:2,
+    title:'同道论道', scene:'山巅',
+    text:['你遇到一位同修，两人彻夜论道，各有所得。'],
+    reward:{exp:2000, mpFull:true} },
+  { id:'mysterious_expert', type:'encounter', minRank:5, maxRank:9, weight:1,
+    title:'神秘高人', scene:'古庙',
+    text:['一位神秘老者在古庙中等你，言你命格不凡，赠你一件信物后飘然而去。'],
+    reward:{equip:'random_high', exp:3000} },
+
+  // === 修炼类 ===
+  { id:'enlightenment', type:'cultivation', minRank:1, maxRank:9, weight:6,
+    title:'顿悟', scene:'静思',
+    text:['你静坐冥想，忽有所悟，修为精进。'],
+    reward:{exp:300} },
+  { id:'aperture_vision', type:'cultivation', minRank:3, maxRank:9, weight:3,
+    title:'空异象', scene:'入定',
+    text:['入定时，你看到空窍深处浮现异象，空窍似有松动。'],
+    reward:{apertureChance:0.3, exp:500} },
+  { id:'bottle_neck', type:'cultivation', minRank:2, maxRank:8, weight:4,
+    title:'瓶颈松动', scene:'修炼',
+    text:['你感到修为瓶颈有所松动，离突破更近一步。'],
+    reward:{exp:800} },
+
+  // === 神秘类 ===
+  { id:'fortune_teller', type:'mystery', minRank:2, maxRank:9, weight:3,
+    title:'算命先生', scene:'街头',
+    text:['一位盲眼算命先生拉住你，"公子，你命格奇特，让老夫为你卜一卦……"', '他喃喃自语，忽而脸色大变，转身离去，只留下一句："逆天改命，好自为之。"'],
+    reward:{exp:100, flag:'mysterious_fortune'} },
+  { id:'ancient_stele', type:'mystery', minRank:4, maxRank:9, weight:2,
+    title:'古碑悟道', scene:'荒山',
+    text:['你发现一座上古石碑，其上刻满诡异符文。凝视良久，似有所得。'],
+    reward:{exp:1500, atkBuff:20, rounds:3} },
+  { id:'demon_whisper', type:'mystery', minRank:3, maxRank:9, weight:2,
+    title:'心魔低语', scene:'夜梦',
+    text:['深夜，你梦中似有魔鬼低语，诱惑你投身魔道。你凝神抗拒，心境更为坚定。'],
+    reward:{exp:800, flag:'resisted_demon'} },
+];
+
+// 结局数据
+const ENDINGS = [
+  { id:'domination', name:'霸道天尊', desc:'以力证道，扫平天下，成就万世霸业' },
+  { id:'ascension',  name:'飞升仙界', desc:'春秋仙蛊助你逆天改命，九转圆满，飞升仙界' },
+  { id:'sage',       name:'万世圣师', desc:'开创蛊道新学，惠泽万民' },
+  { id:'hermit',     name:'归隐山林', desc:'九转之巅，功成身退，归于平淡' },
+  { id:'dead',       name:'蛊道陨落', desc:'尸骨长眠于荒野，出师未捷身先死' }
 ];
