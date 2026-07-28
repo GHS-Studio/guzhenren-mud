@@ -1,0 +1,74 @@
+{
+  "$schema": "装备数据模板",
+  "fields": {
+    "id": "唯一标识符（英文下划线）",
+    "name": "中文名称",
+    "slot": "装备槽位：weapon（武器）/ armor（防具）/ accessory（饰品）",
+    "grade": "品级 1-9",
+    "desc": "描述",
+    "effects": "属性加成对象"
+  },
+  "slot_values": {
+    "weapon": "武器，主要提供 atk / crit / combo 等攻击属性",
+    "armor": "防具，主要提供 def / hp 等防御属性",
+    "accessory": "饰品，可提供 atk / def / hp / mp / crit 等多种属性"
+  },
+  "effects_fields": {
+    "atk": "攻击力加成",
+    "def": "防御力加成",
+    "hp": "生命上限加成",
+    "mp": "真元上限加成",
+    "hpRegen": "每回合生命回复",
+    "mpRegen": "每回合真元回复",
+    "crit": "暴击率（百分比）",
+    "dodge": "闪避率（百分比）",
+    "spd": "速度加成",
+    "lifesteal": "吸血（百分比）",
+    "combo": "连击（百分比）",
+    "burn": "灼烧伤害",
+    "freeze": "冰冻概率",
+    "ignoreDef": "无视防御（百分比）"
+  },
+  "example": {
+    "id": "new_equip_example",
+    "name": "示例装备",
+    "slot": "weapon",
+    "grade": 3,
+    "desc": "这是一件示例装备",
+    "effects": { "atk": 90, "crit": 8 }
+  },
+  "examples_by_slot": {
+    "weapon": {
+      "id": "example_sword",
+      "name": "示例剑",
+      "slot": "weapon",
+      "grade": 4,
+      "desc": "名匠所铸，剑走轻灵",
+      "effects": { "atk": 240, "spd": 30, "crit": 10 }
+    },
+    "armor": {
+      "id": "example_armor",
+      "name": "示例甲",
+      "slot": "armor",
+      "grade": 4,
+      "desc": "凤翎所织，避火避毒",
+      "effects": { "def": 200, "hp": 600, "mpRegen": 15 }
+    },
+    "accessory": {
+      "id": "example_ring",
+      "name": "示例戒",
+      "slot": "accessory",
+      "grade": 5,
+      "desc": "启智开慧",
+      "effects": { "atk": 200, "mp": 500, "crit": 15 }
+    }
+  },
+  "notes": [
+    "id 必须全局唯一，使用英文小写+下划线命名，避免与现有装备冲突",
+    "slot 只能取 weapon / armor / accessory 三者之一",
+    "grade 必须在 1-9 之间，品级越高属性越强",
+    "effects 中只填写需要的属性，未列出的属性默认为 0",
+    "装备属性建议与同 grade 同 slot 的现有装备保持平衡",
+    "新增装备后需在游戏内 data.js 的 EQUIP_DATABASE 数组中追加对应条目"
+  ]
+}

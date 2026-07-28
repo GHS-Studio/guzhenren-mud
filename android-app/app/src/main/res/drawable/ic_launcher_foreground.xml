@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 金色新月（月属性，古月一族） -->
+    <path
+        android:fillColor="#FFD4AF37"
+        android:pathData="M62,30 a24,24 0 1,0 0,48 a18,18 0 1,1 0,-48 z" />
+    <!-- 新月描边光晕 -->
+    <path
+        android:strokeColor="#FFF0D878"
+        android:strokeWidth="1.5"
+        android:fillColor="#00000000"
+        android:pathData="M62,30 a24,24 0 1,0 0,48 a18,18 0 1,1 0,-48 z" />
+    <!-- 中央蛊字（简化为虫形符号） -->
+    <group android:scaleX="0.9" android:scaleY="0.9" android:pivotX="54" android:pivotY="60">
+        <path
+            android:fillColor="#FFBCD4FF"
+            android:strokeColor="#FFD4AF37"
+            android:strokeWidth="0.8"
+            android:pathData="M54,52 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 z" />
+        <!-- 虫身分节 -->
+        <path android:strokeColor="#FF0A0A14" android:strokeWidth="1.2"
+            android:fillColor="#00000000"
+            android:pathData="M45,52 L63,52" />
+        <path android:strokeColor="#FF0A0A14" android:strokeWidth="1.2"
+            android:fillColor="#00000000"
+            android:pathData="M48,48 L48,56 M54,47 L54,57 M60,48 L60,56" />
+        <!-- 触角 -->
+        <path android:strokeColor="#FFD4AF37" android:strokeWidth="1.5"
+            android:fillColor="#00000000"
+            android:pathData="M50,44 Q47,40 45,39 M58,44 Q61,40 63,39" />
+    </group>
+    <!-- 底部光环 -->
+    <path
+        android:strokeColor="#55D4AF37"
+        android:strokeWidth="1"
+        android:fillColor="#00000000"
+        android:pathData="M54,90 m-16,0 a16,4 0 1,0 32,0 a16,4 0 1,0 -32,0" />
+</vector>

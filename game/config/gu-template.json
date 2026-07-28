@@ -1,0 +1,58 @@
+{
+  "$schema": "蛊虫数据模板",
+  "fields": {
+    "id": "唯一标识符（英文下划线）",
+    "name": "中文名称",
+    "grade": "转数 1-9",
+    "type": "流派：月/酒/兽/毒/木/金/土/水/火/风/雷/暗/光/蛊道/血",
+    "desc": "描述",
+    "effects": "属性加成对象",
+    "immortal": "是否仙蛊（可选）",
+    "lifespanCost": "装备消耗寿元/回合（可选，仙蛊专用）",
+    "background": "原著背景介绍（可选）"
+  },
+  "effects_fields": {
+    "atk": "攻击力加成",
+    "def": "防御力加成",
+    "hp": "生命上限加成",
+    "mp": "真元上限加成",
+    "hpRegen": "每回合生命回复",
+    "mpRegen": "每回合真元回复",
+    "crit": "暴击率（百分比）",
+    "dodge": "闪避率（百分比）",
+    "spd": "速度加成",
+    "lifesteal": "吸血（百分比）",
+    "combo": "连击（百分比）",
+    "burn": "灼烧伤害",
+    "freeze": "冰冻概率",
+    "ignoreDef": "无视防御（百分比）"
+  },
+  "example": {
+    "id": "new_gu_example",
+    "name": "示例蛊",
+    "grade": 3,
+    "type": "月",
+    "desc": "这是一只示例蛊虫",
+    "effects": { "atk": 50, "crit": 10 },
+    "background": "出自《蛊真人》第X章..."
+  },
+  "immortal_example": {
+    "id": "immortal_example",
+    "name": "示例仙蛊",
+    "grade": 6,
+    "type": "蛊道",
+    "desc": "仙道之蛊，威力非凡",
+    "effects": { "atk": 1500, "def": 800, "hp": 30000 },
+    "immortal": true,
+    "lifespanCost": 10,
+    "background": "仙蛊传承，源自上古蛊仙..."
+  },
+  "notes": [
+    "id 必须全局唯一，使用英文小写+下划线命名，避免与现有蛊虫冲突",
+    "grade 必须在 1-9 之间，仙蛊通常 grade >= 6",
+    "type 必须使用上述流派之一，新流派需先在引擎中注册",
+    "effects 中只填写需要的属性，未列出的属性默认为 0",
+    "immortal 为 true 时为仙蛊，仙蛊可设置 lifespanCost 表示每回合寿元消耗",
+    "background 为可选字段，用于游戏内图鉴展示原著出处"
+  ]
+}

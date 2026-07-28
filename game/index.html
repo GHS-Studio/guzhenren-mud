@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0a12">
+<title>蛊真人·修仙模拟器</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <!-- 启动界面 -->
+  <div id="title-screen" class="screen">
+    <div class="title-logo">
+      <div class="title-main">蛊 真 人</div>
+      <div class="title-sub">修 仙 模 拟 器</div>
+      <div class="title-desc">九转蛊道 · 逆天改命 · 多重结局</div>
+    </div>
+    <div class="title-actions">
+      <button class="btn primary" onclick="UI.newGame()">开始新游戏</button>
+      <button class="btn" id="continue-btn" onclick="UI.continueGame()" disabled>继续游戏</button>
+      <button class="btn" onclick="UI.showAbout()">关于</button>
+    </div>
+    <div class="title-footer">v1.5.0 · 基于《蛊真人》世界观 · 仅供娱乐</div>
+  </div>
+
+  <!-- 姓名输入 -->
+  <div id="name-screen" class="screen hidden">
+    <div class="panel">
+      <h2>开辟你的蛊道</h2>
+      <p class="muted">请输入主角姓名（默认：方源）</p>
+      <input id="name-input" type="text" maxlength="8" placeholder="方源" value="方源">
+      <div class="btn-row">
+        <button class="btn primary" onclick="UI.confirmName()">确认</button>
+        <button class="btn" onclick="UI.backToTitle()">返回</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 主游戏界面 -->
+  <div id="game-screen" class="screen hidden">
+    <!-- 顶部状态栏 -->
+    <div id="status-bar">
+      <div class="status-row">
+        <span id="s-name" class="s-name">方源</span>
+        <span id="s-realm" class="s-realm">1转·初境</span>
+        <span id="s-aperture" class="s-aperture">凡窍·1级</span>
+      </div>
+      <div class="bars">
+        <div class="bar"><span class="bar-label">气血</span>
+          <div class="bar-track hp"><div id="s-hp-bar" class="bar-fill"></div></div>
+          <span id="s-hp-text" class="bar-text">100/100</span>
+        </div>
+        <div class="bar"><span class="bar-label">真元</span>
+          <div class="bar-track mp"><div id="s-mp-bar" class="bar-fill"></div></div>
+          <span id="s-mp-text" class="bar-text">50/50</span>
+        </div>
+        <div class="bar"><span class="bar-label">修为</span>
+          <div class="bar-track exp"><div id="s-exp-bar" class="bar-fill"></div></div>
+          <span id="s-exp-text" class="bar-text">0/100</span>
+        </div>
+      </div>
+      <div class="status-row2">
+        <span>攻 <b id="s-atk">10</b></span>
+        <span>防 <b id="s-def">5</b></span>
+        <span>速 <b id="s-spd">10</b></span>
+        <span>暴 <b id="s-crit">5</b>%</span>
+        <span>闪 <b id="s-dodge">5</b>%</span>
+        <span id="s-health" style="color:var(--jade);">康健</span>
+        <span class="s-stone">元石 <b id="s-stone">50</b></span>
+        <span class="s-lifespan">寿 <b id="s-lifespan">300</b></span>
+        <span class="s-durability">蛊耐 <b id="s-guDurability">100</b></span>
+      </div>
+    </div>
+
+    <!-- 主内容区 -->
+    <div id="content">
+      <div id="scene-tag" class="scene-tag">古月山寨</div>
+      <div id="story-text" class="story-text"></div>
+      <div id="story-log" class="story-log"></div>
+    </div>
+
+    <!-- 快捷操作栏 -->
+    <div id="quick-bar">
+      <button class="quick-btn" onclick="UI.quickAction('cultivate')">修炼</button>
+      <button class="quick-btn" onclick="UI.quickAction('explore')">探索</button>
+      <button class="quick-btn" onclick="UI.openPanel('bag')">背包</button>
+      <button class="quick-btn" onclick="UI.openPanel('aperture')">空窍</button>
+      <button class="quick-btn" onclick="UI.openPanel('shop')">商店</button>
+      <button class="quick-btn" onclick="UI.openPanel('codex')">图鉴</button>
+      <button class="quick-btn" onclick="UI.openPanel('refine')">炼蛊</button>
+      <button class="quick-btn" onclick="UI.openPanel('cave')">洞府</button>
+      <button class="quick-btn" onclick="UI.openPanel('world')">世界</button>
+    </div>
+
+    <!-- 选项区 -->
+    <div id="choices" class="choices"></div>
+
+    <!-- 功能菜单（分组折叠式） -->
+    <div id="menu-bar">
+      <details class="menu-group" open>
+        <summary>蛊 道</summary>
+        <div class="group-btns">
+          <button class="menu-btn" onclick="UI.openPanel('aperture')">空窍</button>
+          <button class="menu-btn" onclick="UI.openPanel('fusion')">融合</button>
+          <button class="menu-btn" onclick="UI.openPanel('killmove')">杀招</button>
+          <button class="menu-btn" onclick="UI.openPanel('refine')">炼蛊</button>
+        </div>
+      </details>
+      <details class="menu-group">
+        <summary>探 索</summary>
+        <div class="group-btns">
+          <button class="menu-btn" onclick="UI.openPanel('dungeon')">副本</button>
+          <button class="menu-btn" onclick="UI.openPanel('blessing')">福地</button>
+          <button class="menu-btn" onclick="UI.openPanel('cave')">洞府</button>
+          <button class="menu-btn" onclick="UI.openPanel('world')">世界</button>
+        </div>
+      </details>
+      <details class="menu-group">
+        <summary>行 囊</summary>
+        <div class="group-btns">
+          <button class="menu-btn" onclick="UI.openPanel('bag')">背包</button>
+          <button class="menu-btn" onclick="UI.openPanel('market')">蛊市</button>
+          <button class="menu-btn" onclick="UI.openPanel('shop')">商店</button>
+        </div>
+      </details>
+      <details class="menu-group">
+        <summary>典 录</summary>
+        <div class="group-btns">
+          <button class="menu-btn" onclick="UI.openPanel('codex')">图鉴</button>
+          <button class="menu-btn" onclick="UI.openPanel('achieve')">成就</button>
+        </div>
+      </details>
+      <details class="menu-group">
+        <summary>系 统</summary>
+        <div class="group-btns">
+          <button class="menu-btn" onclick="UI.openPanel('save')">存档</button>
+          <button class="menu-btn" onclick="UI.openPanel('menu')">菜单</button>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <!-- 弹窗面板 -->
+  <div id="overlay" class="overlay hidden">
+    <div id="panel" class="panel popup">
+      <div class="panel-head">
+        <h2 id="panel-title">面板</h2>
+        <button class="close-btn" onclick="UI.closePanel()">×</button>
+      </div>
+      <div id="panel-body" class="panel-body"></div>
+    </div>
+  </div>
+
+  <!-- 战斗界面 -->
+  <div id="battle-overlay" class="overlay hidden">
+    <div class="battle-panel">
+      <div class="panel-head">
+        <h2>战斗</h2>
+        <button class="close-btn" id="battle-flee" onclick="UI.battleFlee()">逃</button>
+      </div>
+      <div id="battle-log" class="battle-log"></div>
+      <div id="battle-actions" class="battle-actions"></div>
+    </div>
+  </div>
+
+  <!-- 免责声明弹窗 -->
+  <div id="disclaimer-overlay" class="overlay hidden">
+    <div class="popup disclaimer-popup">
+      <div class="panel-head">
+        <h2>免责声明</h2>
+      </div>
+      <div class="panel-body disclaimer-body">
+        <h3>⚠ 游戏须知</h3>
+        <p class="warn">本游戏为同人非商业作品，仅供学习交流与娱乐使用。</p>
+        <p>本游戏基于小说《蛊真人》世界观创作，所有设定、人名、地名等元素的相关权利归原作者所有。</p>
+        <p>游戏内容纯属虚构，请勿模仿游戏中的任何行为。如有任何不适，请立即停止游戏。</p>
+
+        <h3>📜 开源声明</h3>
+        <div class="opensource">
+          <p>本项目采用 <span class="license-name">MIT 开源协议</span> 发布。</p>
+          <p>源代码仓库：<br>github.com/ccccshark/guzhenren-mud</p>
+          <p style="margin-top:6px;font-size:12px;">
+            Permission is hereby granted, free of charge, to any person obtaining a copy
+            of this software and associated documentation files (the "Software"), to deal
+            in the Software without restriction, including without limitation the rights
+            to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+            copies of the Software.
+          </p>
+        </div>
+
+        <h3>🎮 关于游戏</h3>
+        <p>《蛊真人·修仙模拟器》是一款文字 MUD 风格的修仙养成游戏。</p>
+        <p>· 九转修为体系，从零开始的蛊道之路<br>
+           · 百余种蛊虫、装备、杀招自由搭配<br>
+           · 多分支剧情与多种结局<br>
+           · 自动存档，随时随地</p>
+
+        <label class="disclaimer-checkbox">
+          <input type="checkbox" id="disclaimer-agree">
+          我已阅读并同意以上声明
+        </label>
+      </div>
+      <div class="disclaimer-actions">
+        <button class="btn" onclick="UI.disclaimerDecline()">拒绝</button>
+        <button class="btn primary" id="disclaimer-confirm-btn" onclick="UI.disclaimerConfirm()" disabled>进入游戏</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="story.js"></script>
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
