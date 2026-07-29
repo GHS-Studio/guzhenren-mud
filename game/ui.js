@@ -423,6 +423,12 @@ const UI = {
       this.battleLogAppend('【失败】你被击败……', 'defeat');
       gainAchievement(p,'killed_by_beast');
       addInjury(p, 15);
+      // 检查重伤后果
+      const cons = checkInjuryConsequences(p);
+      for (const c of cons) this.battleLogAppend(
+        `【${c.type === 'rank_drop' ? '境界跌落' : c.type === 'critical' ? '重伤濒危' : '重伤'}】${c.msg}`,
+        c.type === 'rank_drop' ? 'defeat' : ''
+      );
     }
     // Bug修复：战斗结束后重新计算属性
     recalcStats(p);
@@ -444,6 +450,17 @@ const UI = {
   },
   battleFlee() {
     if (!confirm('逃跑将视为战斗失败，确定？')) return;
+    // 逃跑视为失败，添加伤势和检查后果
+    addInjury(this.player, 10);
+    const cons = checkInjuryConsequences(this.player);
+    for (const c of cons) {
+      this.battleLogAppend(
+        `【${c.type === 'rank_drop' ? '境界跌落' : c.type === 'critical' ? '重伤濒危' : '重伤'}】${c.msg}`,
+        c.type === 'rank_drop' ? 'defeat' : ''
+      );
+    }
+    recalcStats(this.player);
+    this.refreshStatus();
     document.getElementById('battle-overlay').classList.add('hidden');
     const next = this.battleCtx?.onLose;
     this.battleCtx = null;
@@ -553,6 +570,8 @@ const UI = {
     const body = document.getElementById('panel-body');
     const title = document.getElementById('panel-title');
     document.getElementById('overlay').classList.remove('hidden');
+    // Reset fusion state to prevent stale data
+    this.fusionSelected = [];
     switch(type) {
       case 'bag': title.textContent='背包'; this.renderBagPanel(body); break;
       case 'aperture': title.textContent='空窍'; this.renderAperturePanel(body); break;
@@ -570,7 +589,7 @@ const UI = {
       case 'cave': title.textContent='洞府'; this.renderCavePanel(body); break;
       case 'save': title.textContent='存档管理'; this.renderSavePanel(body); break;
       case 'menu': title.textContent='菜单'; this.renderMenuPanel(body); break;
-      case 'world': title.textContent='世界频道'; this.renderWorldPanel(body); break;
+      case 'world': title.textContent='世界探索'; this.renderWorldPanel(body); break;
     }
   },
   openPanelText(title, text) {
@@ -624,12 +643,18 @@ const UI = {
     </div>`;
   },
   bindGuEvents() {
-    document.querySelectorAll('#panel-body .list-item[data-gu]').forEach(el => {
+    const body = document.getElementById('panel-body');
+    if (!body) return;
+    const items = body.querySelectorAll('.list-item[data-gu]');
+    if (!items || items.length === 0) return;
+    items.forEach(el => {
       const id = el.dataset.gu;
+      if (!id) return;
       const equipped = el.dataset.equipped === 'true';
       const btn = el.querySelector('[data-act]');
       if (!btn) return;
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
         const msg = equipped ? unequipGu(this.player, id) : equipGu(this.player, id);
         this.flashToast(msg);
         this.renderGuPanel(document.getElementById('panel-body'));
@@ -875,6 +900,8 @@ const UI = {
   // 融合面板
   renderFusionPanel(body) {
     const p = this.player;
+    if (!p || !p.guBag) return;
+    this.fusionSelected = [];
     let html = '<div class="muted" style="margin-bottom:8px">选择2只蛊虫进行融合（需对应配方）：</div>';
     if (p.guBag.length < 2) {
       html += '<div class="empty-tip">蛊虫不足，至少需要2只</div>';
@@ -883,6 +910,7 @@ const UI = {
         <div class="name">已选：<span id="fusion-names">无</span></div></div></div>`;
       p.guBag.forEach((id, idx) => {
         const g = getGuData(id);
+        if (!g) return;
         html += `<div class="list-item"><div class="grade g${g.grade}">${g.grade}转</div>
           <div class="info"><div class="name">${g.name}</div><div class="desc">${g.desc}</div>
           <div class="actions"><button class="mini-btn" data-fuse-idx="${idx}">选择</button></div></div></div>`;
@@ -892,16 +920,22 @@ const UI = {
     html += '<div class="muted" style="margin:14px 0 6px">已知配方：</div>';
     FUSION_RECIPES.forEach(r => {
       const out = getGuData(r.output);
+      if (!out) return;
+      const inputs = r.inputs.map(i => {
+        const gd = getGuData(i);
+        return gd ? gd.name : i;
+      }).join(' + ');
       html += `<div class="list-item"><div class="info">
-        <div class="name">${r.inputs.map(i=>getGuData(i).name).join(' + ')} → ${out.name}</div>
+        <div class="name">${inputs} → ${out.name}</div>
         <div class="desc">${r.desc}（消耗${r.cost}元石）</div></div></div>`;
     });
     body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
-    this.fusionSelected = [];
     body.querySelectorAll('[data-fuse-idx]').forEach(b => {
       b.onclick = () => {
         const idx = parseInt(b.dataset.fuseIdx);
+        if (idx < 0 || idx >= p.guBag.length) return;
         const id = p.guBag[idx];
+        if (!id) return;
         const selIdx = this.fusionSelected.indexOf(idx);
         if (selIdx >= 0) {
           this.fusionSelected.splice(selIdx, 1);
@@ -920,17 +954,30 @@ const UI = {
     const doBtn = body.querySelector('#fuse-do');
     if (doBtn) doBtn.onclick = () => {
       if (this.fusionSelected.length !== 2) { this.flashToast('请选2只'); return; }
-      const ids = this.fusionSelected.map(idx => p.guBag[idx]);
-      const r = doFusion(p, ids);
-      this.flashToast(r.msg);
-      if (r.ok) { this.fusionSelected = []; this.renderFusionPanel(body); this.refreshStatus(); }
+      const ids = this.fusionSelected.map(idx => p.guBag[idx]).filter(Boolean);
+      if (ids.length < 2) { this.flashToast('所选蛊虫已变化，请重新选择'); this.renderFusionPanel(body); return; }
+      try {
+        const r = doFusion(p, ids);
+        this.flashToast(r.msg);
+        if (r.ok) { this.fusionSelected = []; this.renderFusionPanel(body); this.refreshStatus(); }
+      } catch (e) {
+        this.flashToast('融合出错：' + e.message);
+        this.fusionSelected = [];
+        this.renderFusionPanel(body);
+      }
     };
   },
   updateFusionSelected(p) {
     const el = document.getElementById('fusion-names');
     if (!el) return;
-    el.textContent = this.fusionSelected.length ?
-      this.fusionSelected.map(idx => getGuData(p.guBag[idx]).name).join(' + ') : '无';
+    const names = this.fusionSelected.map(idx => {
+      if (idx >= 0 && idx < p.guBag.length) {
+        const g = getGuData(p.guBag[idx]);
+        return g ? g.name : '?';
+      }
+      return '?';
+    }).filter(Boolean);
+    el.textContent = names.length ? names.join(' + ') : '无';
   },
 
   // 杀招面板
@@ -1072,28 +1119,49 @@ const UI = {
   // 世界频道面板
   renderWorldPanel(body) {
     const p = this.player;
+    let html = '<div class="muted" style="margin-bottom:10px; font-size:13px;">世界探索：游历天下九州，获取珍稀蛊虫、材料与奇遇</div>';
+    html += `<div class="muted" style="margin-bottom:8px;">当前元石：${p.primeval} | 累计探索：${p.stats.regionExplores || 0}次</div>`;
+    WORLD_REGIONS.forEach(r => {
+      const canEnter = p.rank >= r.minRank && p.primeval >= r.cost;
+      const guDrops = r.guDrops.map(id => {
+        const g = getGuData(id);
+        return g ? g.name : id;
+      }).join('、');
+      html += `<div class="list-item ${canEnter?'':'locked'}" style="border-left:3px solid ${r.color};">
+        <div class="grade g${r.minRank}">${r.minRank}转</div>
+        <div class="info">
+          <div class="name" style="color:${r.color};">${r.icon} ${r.name}</div>
+          <div class="desc">${r.desc}</div>
+          <div class="effects">消耗${r.cost}元石 | 可获蛊虫：${guDrops}</div>
+          <div class="actions">${canEnter?`<button class="mini-btn primary" data-explore-region="${r.id}">探索</button>`:'<span class="locked">条件不足</span>'}</div>
+        </div>
+      </div>`;
+    });
+    html += '<div class="muted" style="margin:10px 0; border-top:1px solid var(--border); padding-top:8px;">江湖传闻 · 天地异象</div>';
     if (p.worldMessages.length === 0) {
-      // 生成几条初始消息
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 3; i++) {
         const msg = generateWorldMessage(p);
         addWorldMessage(p, msg);
       }
     }
-    let html = '<div style="margin-bottom:10px; display:flex; gap:8px; align-items:center;">';
-    html += '<div class="muted" style="flex:1;">江湖传闻 · 天地异象</div>';
-    html += '<button class="mini-btn" id="refresh-world-btn">刷新</button>';
-    html += '</div>';
-    html += '<div id="world-messages" style="max-height:380px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">';
-    p.worldMessages.forEach(msg => {
+    html += '<div id="world-messages" style="max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:4px;">';
+    p.worldMessages.slice(-6).forEach(msg => {
       const typeInfo = WORLD_CHANNEL_TYPES[msg.type] || WORLD_CHANNEL_TYPES.EVENT;
-      html += `<div class="world-msg" style="padding:8px 10px; background:var(--bg2); border-radius:6px; font-size:13px; line-height:1.6; border-left:3px solid ${typeInfo.color};">
+      html += `<div class="world-msg" style="padding:4px 8px; background:var(--bg2); border-radius:4px; font-size:11px; line-height:1.4; border-left:2px solid ${typeInfo.color};">
         <span style="color:${typeInfo.color}; font-weight:bold; margin-right:4px;">${typeInfo.icon}</span>
         <span style="color:var(--text);">${msg.text}</span>
       </div>`;
     });
     html += '</div>';
-    body.innerHTML = html + `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
-    const refreshBtn = document.getElementById('refresh-world-btn');
+    html += `<div class="btn-row"><button class="btn" id="refresh-world">刷新传闻</button><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
+    body.innerHTML = html;
+    body.querySelectorAll('[data-explore-region]').forEach(b => {
+      b.onclick = () => {
+        const r = exploreRegion(p, b.dataset.exploreRegion);
+        this.showRegionResult(r.logs);
+      };
+    });
+    const refreshBtn = body.querySelector('#refresh-world');
     if (refreshBtn) {
       refreshBtn.onclick = () => {
         const msg = generateWorldMessage(p);
@@ -1101,6 +1169,20 @@ const UI = {
         this.renderWorldPanel(body);
       };
     }
+  },
+  showRegionResult(logs) {
+    const body = document.getElementById('panel-body');
+    document.getElementById('panel-title').textContent = '探索结算';
+    body.innerHTML = `<div class="battle-log" style="max-height:60vh">${logs.map(l=>`<div>${l}</div>`).join('')}</div>` +
+      `<div class="btn-row"><button class="btn primary" id="region-done">继续</button></div>`;
+    document.getElementById('overlay').classList.remove('hidden');
+    const doneBtn = document.getElementById('region-done');
+    if (doneBtn) doneBtn.onclick = () => {
+      document.getElementById('overlay').classList.add('hidden');
+      this.refreshStatus();
+      this.renderLog();
+      this.openPanel('world');
+    };
   },
 
   renderAchievePanel(body) {
@@ -1246,16 +1328,6 @@ const UI = {
       btn.innerHTML = `<button class="btn danger" onclick="UI.confirmReset()">重新开始</button>`;
       body.appendChild(btn);
     }, 50);
-  },
-
-  // 快捷操作
-  quickAction(action) {
-    const p = this.player;
-    if (action === 'cultivate') {
-      this.gotoStory('meditate');
-    } else if (action === 'explore') {
-      this.gotoStory('region_map');
-    }
   },
 
   // 蛊虫图鉴面板（增强版：流派筛选、等级排序、原著背景）
@@ -1634,7 +1706,12 @@ const UI = {
           this.enterGame();
           this.flashToast('存档导入成功');
         }
-      } else this.flashToast('存档码无效');
+      } else {
+        const details = [];
+        if (code.length < 10) details.push('存档码太短');
+        if (!/^[A-Za-z0-9\-_]+$/.test(code)) details.push('含非法字符');
+        this.flashToast('存档码无效' + (details.length ? '（' + details.join('，') + '）' : ''));
+      }
     };
   },
 
