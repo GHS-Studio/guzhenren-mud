@@ -2,12 +2,13 @@ apply plugin: 'com.android.application'
 
 android {
     namespace 'com.guzhenren.mud'
-    compileSdk 33
+    compileSdk 30
+    buildToolsVersion '30.0.3'
 
     defaultConfig {
         applicationId "com.guzhenren.mud"
         minSdk 21
-        targetSdk 33
+        targetSdk 30
         versionCode 7
         versionName "1.5.0"
     }
