@@ -10,6 +10,7 @@ function getEquipData(id) { return EQUIP_DATABASE.find(e => e.id === id); }
 function getEnemyData(id) { return ENEMIES.find(e => e.id === id); }
 function getDungeonData(id) { return DUNGEONS.find(d => d.id === id); }
 function getBlessingData(id) { return BLESSING_LANDS.find(b => b.id === id); }
+function getRegionData(id) { return WORLD_REGIONS.find(r => r.id === id); }
 function getShopItem(id) { return SHOP_ITEMS.find(s => s.id === id); }
 
 // ---------- 玩家状态 ----------
@@ -176,9 +177,13 @@ function checkInjuryConsequences(p) {
       updateHealthLevel(p);
       recalcStats(p);
       p.hp = p.maxHp; p.mp = p.maxMp;
-      results.push({ type: 'rank_drop', msg: `伤势过重，境界跌落至${p.rank}转！` });
+      results.push({ type: 'rank_drop', msg: `伤势过重，境界跌落至${p.rank}转！当前气血真元已恢复` });
     } else {
-      results.push({ type: 'death', msg: '你伤势过重，不幸陨落...' });
+      // 无法跌境（已最低）或跌境失败，改为重伤濒危
+      p.injury = 90;
+      p.hp = 1;
+      updateHealthLevel(p);
+      results.push({ type: 'critical', msg: p.rank <= 1 ? '伤势过重，境界虽未跌落，但已命悬一线！' : '伤势过重，未能守住境界，气血濒危！' });
     }
   } else if (p.injury >= 80 && Math.random() < 0.1) {
     if (p.rank > 1 && Math.random() < 0.3) {
@@ -189,7 +194,7 @@ function checkInjuryConsequences(p) {
       p.hp = Math.floor(p.maxHp * 0.5);
       results.push({ type: 'rank_drop', msg: `重伤导致根基受损，境界跌落至${p.rank}转！` });
     } else {
-      results.push({ type: 'severe_injury', msg: '伤势恶化，已濒危死境地！' });
+      results.push({ type: 'severe_injury', msg: '伤势恶化，已濒危死境地，需及时疗伤！' });
     }
   }
   return results;
@@ -223,6 +228,17 @@ function triggerRandomWorldEvent(p) {
 
 // ---------- 蛊虫管理 ----------
 function addGu(p, id) {
+  if (!id) return false;
+  const g = getGuData(id);
+  if (!g) return false;
+  // 仙蛊唯一性：已拥有的仙蛊不可重复获取
+  if (g.immortal && p.guBag.includes(id)) {
+    // 重复仙蛊转化为补偿：返还元石
+    const comp = g.grade * 5000;
+    p.primeval += comp;
+    log(p, `已拥有【${g.name}】，转化为元石 +${comp}`);
+    return false;
+  }
   p.guBag.push(id);
   // 图鉴记录
   if (!p.discoveredGu) p.discoveredGu = [];
@@ -234,6 +250,15 @@ function addGu(p, id) {
   if (!p.achievements.includes('first_gu')) gainAchievement(p, 'first_gu');
   if (getGuData(id).immortal && !p.achievements.includes('immortal_gu'))
     gainAchievement(p, 'immortal_gu');
+  // 仙蛊3只成就
+  const immortalOwned = p.discoveredGu.filter(gid => {
+    const g = getGuData(gid);
+    return g && g.immortal;
+  });
+  if (immortalOwned.length >= 3) gainAchievement(p, 'immortal_gu_3');
+  // 蛊虫收集成就
+  if (p.discoveredGu.length >= 10) gainAchievement(p, 'gu_collector_10');
+  if (p.discoveredGu.length >= 30) gainAchievement(p, 'gu_collector_30');
   // 检查是否集齐所有仙蛊
   const allImmortals = GU_DATABASE.filter(g => g.immortal).map(g => g.id);
   if (allImmortals.every(id => p.discoveredGu.includes(id)) && !p.achievements.includes('all_immortals'))
@@ -342,6 +367,17 @@ function useItem(p, id) {
     }
     return '升窍失败，丹力散尽';
   }
+  if (id === 'material_pack') {
+    const MATERIAL_IDS = ['moon_dew','spirit_grass','beast_blood','fire_crystal','ice_shard','poison_sac','thunder_core','soul_fragment','dragon_scale_m'];
+    const picks = [];
+    for (let i = 0; i < 3; i++) {
+      const mid = MATERIAL_IDS[Math.floor(Math.random() * MATERIAL_IDS.length)];
+      addMaterial(p, mid, 1);
+      const md = getMaterialData(mid);
+      picks.push(md ? md.name : mid);
+    }
+    return `材料礼包：获得 ${picks.join('、')}`;
+  }
   return '无法使用';
 }
 
@@ -430,8 +466,12 @@ function battle(p, enemyId, opts={}) {
     p.exp += expGain;
     p.primeval += eTpl.primeval;
     p.stats.kills++;
+    if (p.stats.kills >= 10) gainAchievement(p,'kill_10');
+    if (p.stats.kills >= 50) gainAchievement(p,'kill_50');
     if (p.stats.kills >= 100) gainAchievement(p,'kill_thousand');
+    if (p.stats.kills >= 200) gainAchievement(p,'kill_200');
     if (p.stats.kills >= 500) gainAchievement(p,'kill_500');
+    if (p.stats.kills >= 1000) gainAchievement(p,'kill_1000');
     if (!p.achievements.includes('first_kill')) gainAchievement(p,'first_kill');
     // BOSS 击杀成就
     if (eTpl.boss) {
@@ -450,7 +490,7 @@ function battle(p, enemyId, opts={}) {
     logs.push(`【失败】你被击败，侥幸留得一命（HP=1，伤势+15）`);
     // 检查重伤后果
     const cons = checkInjuryConsequences(p);
-    for (const c of cons) logs.push(`【${c.type === 'rank_drop' ? '境界跌落' : c.type === 'death' ? '陨落' : '重伤'}】${c.msg}`);
+    for (const c of cons) logs.push(`【${c.type === 'rank_drop' ? '境界跌落' : c.type === 'critical' ? '重伤濒危' : '重伤'}】${c.msg}`);
   }
   // 触发世界频道事件
   const wm = triggerRandomWorldEvent(p);
@@ -481,6 +521,8 @@ function useKillMoveInBattle(p, km, enemy) {
   p.stats.killMoves++;
   if (!p.achievements.includes('first_killmove')) gainAchievement(p,'first_killmove');
   if (p.stats.killMoves >= 30) gainAchievement(p,'killmove_master');
+  if (p.stats.killMoves >= 50) gainAchievement(p,'killmove_50');
+  if (p.stats.killMoves >= 100) gainAchievement(p,'killmove_100');
   let msg = `你释放仙道杀招【${km.name}】！${km.desc}`;
   let dmg = 0, heal = 0, buff = null, burn = 0, poison = 0, freeze = false, combo = 1;
   if (km.power) {
@@ -526,6 +568,11 @@ function doFusion(p, ids) {
   addGu(p, recipe.output);
   p.stats.fusions++;
   if (!p.achievements.includes('first_fusion')) gainAchievement(p,'first_fusion');
+  if (p.stats.fusions >= 5) gainAchievement(p,'fusion_5');
+  if (p.stats.fusions >= 10) gainAchievement(p,'fusion_10');
+  if (p.stats.fusions >= 20) gainAchievement(p,'fusion_master');
+  if (p.stats.fusions >= 30) gainAchievement(p,'fusion_30');
+  if (p.stats.fusions >= 50) gainAchievement(p,'fusion_50');
   // 装备的蛊若被消耗，需卸下
   p.equippedGu = p.equippedGu.filter(id => p.guBag.includes(id));
   recalcStats(p);
@@ -562,6 +609,9 @@ function runDungeon(p, dungeonId) {
     p.primeval += d.rewards.primeval;
     p.stats.dungeonClears++;
     if (p.stats.dungeonClears >= 5) gainAchievement(p,'dungeon_master');
+    if (p.stats.dungeonClears >= 10) gainAchievement(p,'dungeon_10');
+    if (p.stats.dungeonClears >= 20) gainAchievement(p,'dungeon_20');
+    if (p.stats.dungeonClears >= 50) gainAchievement(p,'dungeon_50');
     logs.push(`【副本通关】修为+${expGain} 元石+${d.rewards.primeval}`);
     // 奖励曲线：BOSS副本必掉+高品质；普通副本按概率
     const dropChance = d.boss ? 1.0 : (d.rewards.itemChance || 0.3);
@@ -573,6 +623,14 @@ function runDungeon(p, dungeonId) {
       } else {
         dropPool = [...GU_DATABASE.filter(g=>g.grade<=p.rank), ...EQUIP_DATABASE.filter(e=>e.grade<=p.rank)];
       }
+      // 仙蛊获取难度提升：过滤已拥有仙蛊，且90%概率过滤仙蛊使其更稀有
+      dropPool = dropPool.filter(g => {
+        if (g.immortal) {
+          if (p.guBag.includes(g.id)) return false;
+          return Math.random() < 0.1;
+        }
+        return true;
+      });
       if (dropPool.length) {
         const drop = pick(dropPool);
         if (drop.slot) addEquip(p, drop.id); else addGu(p, drop.id);
@@ -594,6 +652,8 @@ function exploreBlessing(p, blessingId) {
   p.primeval -= b.cost;
   p.stats.blessingExplores++;
   if (p.stats.blessingExplores >= 10) gainAchievement(p,'blessing_lucky');
+  if (p.stats.blessingExplores >= 20) gainAchievement(p,'blessing_20');
+  if (p.stats.blessingExplores >= 50) gainAchievement(p,'blessing_50');
   const logs = [`【探索福地】${b.name} —— ${b.desc}`];
   // 随机遭遇战 50%
   if (Math.random() < 0.5) {
@@ -610,11 +670,94 @@ function exploreBlessing(p, blessingId) {
   const drop = pick(b.drops);
   if (getEquipData(drop)) { addEquip(p, drop); logs.push(`获得装备：${getEquipData(drop).name}`); }
   else if (getGuData(drop)) { addGu(p, drop); logs.push(`获得蛊虫：${getGuData(drop).name}`); }
+  // 材料掉落（至少1个，最多3个）
+  if (b.materialDrops && b.materialDrops.length) {
+    const matCount = rng(1, 3);
+    for (let i = 0; i < matCount; i++) {
+      const matId = pick(b.materialDrops);
+      addMaterial(p, matId, 1);
+      const matData = getMaterialData(matId);
+      if (matData) logs.push(`获得材料：${matData.name} ×1`);
+    }
+  }
   // 额外元石
   const pm = rng(20, 100) * b.minRank;
   p.primeval += pm;
   logs.push(`拾得元石 ${pm}`);
   if (p.primeval >= 10000) gainAchievement(p,'rich_man');
+  return { logs, ok:true };
+}
+
+// ---------- 世界区域探索 ----------
+function exploreRegion(p, regionId) {
+  const r = getRegionData(regionId);
+  if (!r) return { logs:['未知地域'], ok:false };
+  if (p.rank < r.minRank) return { logs:[`修为不足，需${r.minRank}转`], ok:false };
+  if (p.primeval < r.cost) return { logs:[`元石不足，需${r.cost}`], ok:false };
+  p.primeval -= r.cost;
+  p.stats.regionExplores = (p.stats.regionExplores || 0) + 1;
+  const logs = [`【探索地域】${r.icon} ${r.name} —— ${r.desc}`];
+  // 随机事件描述
+  const evText = pick(r.events);
+  logs.push(evText);
+  // 70% 遭遇战
+  if (Math.random() < 0.7) {
+    const pool = ENEMIES.filter(e =>
+      r.enemies.includes(e.id) && e.rank <= p.rank + 2
+    );
+    const enemy = pool.length ? pick(pool) : (ENEMIES.find(e => e.id === r.enemies[0]) || null);
+    if (enemy) {
+      logs.push(`⚔️ 遭遇 ${enemy.name}（${enemy.rank}转）！`);
+      const br = battle(p, enemy.id);
+      logs.push(...br.logs);
+      if (br.result !== 'win') {
+        // 战斗函数已处理伤势和后果，仅做撤退处理
+        logs.push('你负伤撤退，探索中止');
+        return { logs, ok:false };
+      }
+    }
+  }
+  // 蛊虫掉落（1-2只，稀有仙蛊概率低）
+  if (Math.random() < 0.85) {
+    const dropCount = rng(1, 2);
+    for (let i = 0; i < dropCount; i++) {
+      const guId = pick(r.guDrops);
+      const g = getGuData(guId);
+      if (g) {
+        // 仙蛊唯一性：已拥有的仙蛊不再掉落
+        if (g.immortal && p.guBag.includes(guId)) continue;
+        // 仙蛊掉落概率降低至10%
+        if (g.immortal && Math.random() > 0.10) continue;
+        addGu(p, guId);
+        logs.push(`✨ 获得蛊虫：${g.name}（${g.grade}转${g.immortal?'仙':''}蛊）`);
+      }
+    }
+  }
+  // 材料掉落
+  if (r.materialDrops && r.materialDrops.length) {
+    const matCount = rng(1, 3);
+    for (let i = 0; i < matCount; i++) {
+      const matId = pick(r.materialDrops);
+      addMaterial(p, matId, 1);
+      const matData = getMaterialData(matId);
+      if (matData) logs.push(`📦 获得材料：${matData.name} ×1`);
+    }
+  }
+  // 元石奖励
+  const pm = rng(50, 200) * r.minRank;
+  p.primeval += pm;
+  logs.push(`💰 拾得元石 ${pm}`);
+  // 修为奖励
+  const expGain = rng(50, 300) * r.minRank;
+  p.exp += expGain;
+  logs.push(`📈 获得修为 ${expGain}`);
+  // 首次探索成就
+  if (!p.achievements.includes('region_explorer')) gainAchievement(p, 'region_explorer');
+  if (!p.achievements.includes('world_traveler') && (p.stats.regionExplores || 0) >= 8)
+    gainAchievement(p, 'world_traveler');
+  if ((p.stats.regionExplores || 0) >= 30) gainAchievement(p, 'world_30');
+  if ((p.stats.regionExplores || 0) >= 50) gainAchievement(p, 'world_50');
+  recalcStats(p);
   return { logs, ok:true };
 }
 
@@ -686,10 +829,26 @@ function applyEventReward(p, reward) {
       guId = pick(pool).id;
     } else if (reward.gu === 'random_high') {
       const pool = GU_DATABASE.filter(g => g.grade >= 5 && g.grade <= 7);
-      guId = pick(pool).id;
+      // 仙蛊概率降低50%，且过滤已拥有
+      const filtered = pool.filter(g => {
+        if (g.immortal) {
+          if (p.guBag.includes(g.id)) return false;
+          return Math.random() < 0.1;
+        }
+        return true;
+      });
+      guId = pick(filtered.length ? filtered : pool).id;
     }
-    addGu(p, guId);
-    logs.push(`获得蛊虫：${getGuData(guId).name}`);
+    // 直接指定的仙蛊也要检查唯一性
+    const guData = getGuData(guId);
+    if (guData && guData.immortal && p.guBag.includes(guId)) {
+      // 已拥有，转换为元石
+      p.primeval += guData.grade * 5000;
+      logs.push(`已拥有【${guData.name}】，转化为元石 +${guData.grade * 5000}`);
+    } else {
+      addGu(p, guId);
+      logs.push(`获得蛊虫：${getGuData(guId).name}`);
+    }
   }
   if (reward.equip) {
     let eqId = reward.equip;
@@ -713,6 +872,13 @@ function applyEventReward(p, reward) {
       const an = APERTURE_LEVELS[p.apertureLv - 1].name;
       logs.push(`空窍提升至 ${p.apertureLv}级·${an}`);
       if (p.apertureLv >= 5) gainAchievement(p, 'aperture_5');
+    }
+  }
+  if (reward.materials) {
+    for (const [k, v] of Object.entries(reward.materials)) {
+      addMaterial(p, k, v);
+      const md = getMaterialData(k);
+      logs.push(`获得材料：${md ? md.name : k} ×${v}`);
     }
   }
   if (reward.flag) { p.flags[reward.flag] = true; }
@@ -772,10 +938,27 @@ function getSlotInfo(slot) {
   } catch(e) { return null; }
 }
 function exportSave(p) {
-  try { return btoa(encodeURIComponent(JSON.stringify(p))); } catch(e) { return ''; }
+  try {
+    const json = JSON.stringify(p);
+    const b64 = btoa(unescape(encodeURIComponent(json)));
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch(e) {
+    console.error('exportSave error:', e);
+    return '';
+  }
 }
 function importSave(code) {
-  try { return JSON.parse(decodeURIComponent(atob(code))); } catch(e) { return null; }
+  try {
+    if (!code || typeof code !== 'string') return null;
+    code = code.trim();
+    code = code.replace(/-/g, '+').replace(/_/g, '/');
+    while (code.length % 4) code += '=';
+    const json = decodeURIComponent(escape(atob(code)));
+    return JSON.parse(json);
+  } catch(e) {
+    console.error('importSave error:', e);
+    return null;
+  }
 }
 
 // ---------- 寿元系统 ----------
@@ -855,6 +1038,7 @@ function getMaterialData(id) { return MATERIALS.find(m => m.id === id); }
 function addMaterial(p, id, count) {
   if (!p.materials) p.materials = {};
   p.materials[id] = (p.materials[id] || 0) + (count || 1);
+  if (p.materials[id] >= 100) gainAchievement(p, 'material_collector');
 }
 function hasMaterials(p, inputs) {
   if (!p.materials) return false;
