@@ -1673,7 +1673,7 @@ const STORY_EVENTS = {
       { text: '前往中州·蛊师圣地', next: 'zhongzhou_entry' },
       { text: '前往东海·蓬莱仙岛', next: 'donghai_entry' },
       { text: '前往西漠·佛门遗迹', next: 'ximo_entry' },
-      { text: '返回', next: 'meditate' }
+      { text: '返回', next: 'region_map' }
     ]
   },
 
@@ -1962,7 +1962,7 @@ const STORY_EVENTS = {
     choices: [
       { text: '前往古月秘藏', next: 'guyue_secret', effect: (p) => { if(p.rank < 3) return '修为不足，需3转方可探索秘藏'; return null; } },
       { text: '询问家族历史', next: 'guyue_history' },
-      { text: '离开', next: 'meditate' }
+      { text: '离开', next: 'leave_clan' }
     ]
   },
   guyue_history: {
@@ -1996,91 +1996,7 @@ const STORY_EVENTS = {
     choices: [{ text: '离开秘藏', next: 'guyue_branch' }]
   },
 
-  // ====== 修炼节点 ======
-  meditate: {
-    scene: '静修',
-    text: [(p) => {
-      const realm = REALMS[p.rank-1];
-      const expCap = realm.cap;
-      if (p.exp >= expCap) return `你的修为已达 ${p.rank}转·${realm.name} 的极限（${Math.floor(p.exp)}/${expCap}），可以尝试突破！`;
-      return `你静心修炼，积累修为。当前修为：${Math.floor(p.exp)}/${expCap}（${p.rank}转·${realm.name}）`;
-    }],
-    choices: [
-      { text: '打坐修炼（+修为）', next: 'meditate_train' },
-      { text: '尝试突破境界', next: 'meditate_breakthrough' },
-      { text: '外出游历', next: 'region_map' },
-      { text: '返回古月山寨', next: 'guyue_branch' },
-      { text: '查看状态', next: 'meditate' }
-    ]
-  },
-  meditate_train: {
-    scene: '修炼',
-    text: ['你盘膝而坐，引导蛊力流转，修为缓缓增长。'],
-    onEnter: (p) => {
-      const gain = Math.floor(20 + p.rank * 15);
-      p.exp += gain;
-      p.log = p.log || [];
-      p.log.unshift({ t: `修炼获得修为 ${gain}`, time: Date.now() });
-    },
-    choices: [{ text: '继续', next: 'meditate' }]
-  },
-  meditate_breakthrough: {
-    scene: '突破',
-    text: [(p) => {
-      const realm = REALMS[p.rank-1];
-      const expCap = realm.cap;
-      if (p.exp < expCap) return `修为不足，需 ${expCap} 修为方可突破（当前 ${Math.floor(p.exp)}）。`;
-      if (p.rank >= 9) return '你已是九转天尊，无法再突破！';
-      const nextRealm = REALMS[p.rank];
-      return `你凝聚全身蛊力，向 ${p.rank+1}转·${nextRealm.name} 发起冲击！`;
-    }],
-    choices: [
-      { text: '强行突破', next: 'meditate_bt_result' },
-      { text: '再等等', next: 'meditate' }
-    ]
-  },
-  meditate_bt_result: {
-    scene: '突破',
-    text: [],
-    onEnter: (p) => {
-      const realm = REALMS[p.rank-1];
-      const expCap = realm.cap;
-      if (p.exp < expCap) { p._btMsg = '修为不足，无法突破！'; return; }
-      if (p.rank >= 9) { p._btMsg = '已达九转之巅！'; return; }
-      let rate = 0.7;
-      if (p.flags.reborn) rate += 0.1;
-      if (p.apertureLv >= 5) rate += 0.05;
-      if (p.rank >= 6) rate -= 0.2;
-      if (p.rank >= 8) rate -= 0.2;
-      rate = Math.max(0.2, rate);
-      if (Math.random() < rate) {
-        p.exp -= expCap;
-        p.rank++;
-        recalcStats(p);
-        p.hp = p.maxHp; p.mp = p.maxMp;
-        const nr = REALMS[p.rank-1];
-        p._btMsg = `突破成功！你已晋升 ${p.rank}转·${nr.name}！`;
-        p.log = p.log || [];
-        p.log.unshift({ t: `突破至 ${p.rank}转·${nr.name}`, time: Date.now() });
-        if (p.rank >= 2) gainAchievement(p, 'rank2');
-        if (p.rank >= 4) gainAchievement(p, 'rank4');
-        if (p.rank >= 6) gainAchievement(p, 'rank6');
-        if (p.rank >= 9) gainAchievement(p, 'rank9');
-      } else {
-        p.exp = Math.floor(expCap * 0.5);
-        p._btMsg = '突破失败！修为倒退，需重新积累...';
-        if (Math.random() < 0.3 && p.rank > 1) {
-          p.rank--;
-          recalcStats(p);
-          p._btMsg += ' 蛊力反噬，境界跌落！';
-        }
-      }
-    },
-    choices: [
-      { text: '继续', next: 'meditate', effect: (p) => p._btMsg || '未知结果' }
-    ]
-  }
-};
+  };
 
 // 检查选项是否可选
 function choiceAvailable(p, choice) {
