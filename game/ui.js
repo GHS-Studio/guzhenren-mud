@@ -1276,8 +1276,12 @@ const UI = {
     else document.body.classList.remove('low-perf');
   },
   saveManual() {
-    if (saveGame(this.player)) this.flashToast('已保存');
-    else this.flashToast('保存失败');
+    if (saveGame(this.player)) { this.flashToast('已保存'); return; }
+    let reason = '';
+    if (hasExternalSave()) {
+      try { reason = window.GzSave.getLastError() || ''; } catch(e) {}
+    }
+    this.flashToast('保存失败' + (reason ? '：' + reason : ''));
   },
   confirmReset() {
     if (confirm('确定重新开始？当前进度将被清除！')) {

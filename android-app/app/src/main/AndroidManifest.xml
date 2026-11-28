@@ -5,6 +5,9 @@
     android:versionName="1.5.0">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <application
         android:allowBackup="true"
