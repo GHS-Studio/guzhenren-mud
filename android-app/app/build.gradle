@@ -2,8 +2,8 @@ apply plugin: 'com.android.application'
 
 android {
     namespace 'com.guzhenren.mud'
-    compileSdk 30
-    buildToolsVersion '30.0.3'
+    compileSdk 34
+    buildToolsVersion '34.0.0'
 
     defaultConfig {
         applicationId "com.guzhenren.mud"
@@ -23,9 +23,4 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
-}
-
-dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'androidx.webkit:webkit:1.9.0'
 }

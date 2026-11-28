@@ -909,29 +909,71 @@ function log(p, msg) {
 const SAVE_KEY = 'guzhenren_mud_save_v1';
 const MULTI_SAVE_KEYS = ['guzhenren_mud_save_slot1','guzhenren_mud_save_slot2','guzhenren_mud_save_slot3','guzhenren_mud_save_slot4','guzhenren_mud_save_slot5'];
 
+function hasExternalSave() {
+  return typeof window !== 'undefined' && window.GzSave &&
+    typeof window.GzSave.read === 'function' && typeof window.GzSave.write === 'function';
+}
+function readSaveStorage(key) {
+  if (hasExternalSave()) {
+    try { return window.GzSave.read(key); } catch(e) {}
+  }
+  try { return localStorage.getItem(key); } catch(e) { return null; }
+}
+function writeSaveStorage(key, value) {
+  if (hasExternalSave()) {
+    try {
+      const ok = window.GzSave.write(key, value);
+      if (ok) { try { localStorage.removeItem(key); } catch(e) {} }
+      return ok;
+    } catch(e) { return false; }
+  }
+  try { localStorage.setItem(key, value); return true; } catch(e) { return false; }
+}
+function removeSaveStorage(key) {
+  if (hasExternalSave()) {
+    try { window.GzSave.remove(key); } catch(e) {}
+  }
+  try { localStorage.removeItem(key); } catch(e) {}
+}
+function getSaveStoragePath() {
+  if (hasExternalSave()) {
+    try { return window.GzSave.getSavePath(); } catch(e) {}
+  }
+  return '浏览器 localStorage';
+}
+// 升级后首次启动时，将旧 WebView 存档迁移为外部 JSON 文件。
+function migrateLegacySaves() {
+  if (!hasExternalSave()) return;
+  [SAVE_KEY, ...MULTI_SAVE_KEYS].forEach(key => {
+    try {
+      if (window.GzSave.read(key) != null) return;
+      const legacy = localStorage.getItem(key);
+      if (legacy != null && window.GzSave.write(key, legacy)) localStorage.removeItem(key);
+    } catch(e) {}
+  });
+}
+migrateLegacySaves();
+
 function saveGame(p) {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(p)); return true; } catch(e){ return false; }
+  try { return writeSaveStorage(SAVE_KEY, JSON.stringify(p)); } catch(e){ return false; }
 }
 function loadGame() {
-  try { const s = localStorage.getItem(SAVE_KEY); return s? JSON.parse(s): null; } catch(e){ return null; }
+  try { const s = readSaveStorage(SAVE_KEY); return s? JSON.parse(s): null; } catch(e){ return null; }
 }
-function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch(e){} }
+function clearSave() { removeSaveStorage(SAVE_KEY); }
 
 // ---------- 多存档系统 ----------
 function saveToSlot(p, slot) {
   if (slot < 1 || slot > 5) return false;
-  try {
-    localStorage.setItem(MULTI_SAVE_KEYS[slot-1], JSON.stringify(p));
-    return true;
-  } catch(e) { return false; }
+  try { return writeSaveStorage(MULTI_SAVE_KEYS[slot-1], JSON.stringify(p)); } catch(e) { return false; }
 }
 function loadFromSlot(slot) {
   if (slot < 1 || slot > 5) return null;
-  try { const s = localStorage.getItem(MULTI_SAVE_KEYS[slot-1]); return s ? JSON.parse(s) : null; } catch(e) { return null; }
+  try { const s = readSaveStorage(MULTI_SAVE_KEYS[slot-1]); return s ? JSON.parse(s) : null; } catch(e) { return null; }
 }
 function getSlotInfo(slot) {
   try {
-    const s = localStorage.getItem(MULTI_SAVE_KEYS[slot-1]);
+    const s = readSaveStorage(MULTI_SAVE_KEYS[slot-1]);
     if (!s) return null;
     const data = JSON.parse(s);
     return { name: data.name, rank: data.rank, exp: Math.floor(data.exp), time: data.log?.[0]?.time || 0 };
