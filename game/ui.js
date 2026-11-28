@@ -1639,7 +1639,14 @@ const UI = {
   // 存档管理面板
   renderSavePanel(body) {
     const p = this.player;
-    let html = '<div class="muted" style="margin-bottom:10px;">5档多存档管理：</div>';
+    // 导出/导入：置于最上方、水平居中，并吸顶常显
+    let html = `<div id="save-io-block" style="position:sticky; top:0; z-index:2; background:var(--panel); text-align:center; padding:2px 0 8px; margin:-2px 0 12px; border-bottom:1px solid var(--border);">
+      <div class="muted" style="margin:0 0 6px; text-align:center;">存档导出/导入：</div>
+      <div class="btn-row" style="margin-top:0;"><button class="btn" id="export-save-btn">导出存档码</button></div>
+      <div class="btn-row" style="margin-top:8px;"><input type="text" id="import-code-input" placeholder="粘贴存档码..." style="width:100%; padding:8px; background:var(--bg2); border:1px solid var(--border); border-radius:4px; color:var(--text); font-size:12px; text-align:center;"></div>
+      <div class="btn-row" style="margin-top:8px;"><button class="btn" id="import-save-btn">导入存档</button></div>
+    </div>`;
+    html += '<div class="muted" style="margin-bottom:10px;">5档多存档管理：</div>';
     for (let i = 1; i <= 5; i++) {
       const info = getSlotInfo(i);
       html += `<div class="save-slot ${info?'':'empty'}">
@@ -1653,11 +1660,7 @@ const UI = {
         </div>
       </div>`;
     }
-    // 导出/导入
-    html += '<div class="muted" style="margin:14px 0 6px;">存档导出/导入：</div>';
-    html += `<div class="btn-row"><button class="btn" id="export-save-btn">导出存档码</button></div>`;
-    html += `<div class="btn-row"><input type="text" id="import-code-input" placeholder="粘贴存档码..." style="width:100%; padding:8px; background:var(--bg2); border:1px solid var(--border); border-radius:4px; color:var(--text); font-size:12px;"></div>`;
-    html += `<div class="btn-row"><button class="btn" id="import-save-btn">导入存档</button></div>`;
+    // 导出/导入已置于面板顶部
     html += `<div class="btn-row"><button class="btn" onclick="UI.closePanel()">关闭</button></div>`;
     body.innerHTML = html;
 

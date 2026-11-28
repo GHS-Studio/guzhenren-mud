@@ -283,7 +283,7 @@ input[type=text]{
   transition:all .15s;
 }
 .close-btn:active{ color:var(--blood); border-color:var(--blood); transform:scale(.9); }
-.panel-body{ padding:14px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.panel-body{ padding:14px; overflow-y:auto; -webkit-overflow-scrolling:touch; flex:1; min-height:0; }
 
 /* ===== 列表项 ===== */
 .list-item{
